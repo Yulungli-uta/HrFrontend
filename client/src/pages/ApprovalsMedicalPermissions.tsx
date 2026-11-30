@@ -37,7 +37,7 @@ import {
   handleApiError,
 } from "@/lib/api";
 import { useEmployeeLookupMap } from "@/hooks/useEmployeeLookupMap";
-import { Search, User, Clock, CheckCircle, XCircle, HeartPulse, Stethoscope, CalendarRange, Paperclip, FileText } from "lucide-react";
+import { Search, User, Clock, CheckCircle, XCircle, HeartPulse, Stethoscope, CalendarRange, FileText } from "lucide-react";
 import { parseApiError } from "@/lib/error-handling";
 import {
   Dialog,
@@ -47,6 +47,31 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { logger } from "@/lib/logger";
+
+/* -------------------- Duración -------------------- */
+const MINUTES_PER_WORKDAY = 480;
+
+/** HourTaken llega en MINUTOS: se muestra como días y/o horas ("1 día", "3 h 20 min"). */
+function formatPermissionDuration(minutes?: number | null): string {
+  const total = Math.round(Number(minutes) || 0);
+  if (total <= 0) return "—";
+  const days = Math.floor(total / MINUTES_PER_WORKDAY);
+  const rest = total % MINUTES_PER_WORKDAY;
+  const hours = Math.floor(rest / 60);
+  const mins = rest % 60;
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days} ${days === 1 ? "día" : "días"}`);
+  if (hours > 0) parts.push(`${hours} h`);
+  if (mins > 0) parts.push(`${mins} min`);
+  return parts.join(" ");
+}
+
+/** Período legible: una sola fecha si el permiso empieza y termina el mismo día. */
+function formatPermissionPeriod(start?: string | null, end?: string | null, fmt: (v?: string | null) => string = (v) => v ?? ""): string {
+  const a = fmt(start);
+  const b = fmt(end);
+  return a === b ? a : `${a} – ${b}`;
+}
 
 /* -------------------- Tipos -------------------- */
 interface Permission {
@@ -535,7 +560,7 @@ export default function ApprovalsMedicalPermissionsPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4">
         <Card className="hover:shadow-md transition-shadow">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base md:text-lg">
@@ -551,16 +576,24 @@ export default function ApprovalsMedicalPermissionsPage() {
                 { key: "Approved", label: "Aprobado" },
                 { key: "Rejected", label: "Rechazado" },
               ].map((s) => (
-                <div key={s.key} className="p-3 rounded-lg bg-background text-center">
+                <button
+                  type="button"
+                  key={s.key}
+                  aria-label={`Filtrar por ${s.label}`}
+                  onClick={() => setFilters((f) => ({ ...f, status: s.key as "Pending" | "Approved" | "Rejected" }))}
+                  className={`p-3 rounded-lg text-center border transition-colors ${
+                    filters.status === s.key ? "bg-primary/10 border-primary/40" : "bg-background border-transparent hover:border-border"
+                  }`}
+                >
                   <div className="text-xs md:text-sm text-muted-foreground">{s.label}</div>
                   <div className="text-xl md:text-2xl font-semibold">{permsCountBy(s.key as any)}</div>
-                </div>
+                </button>
               ))}
             </div>
           </CardContent>
         </Card>
 
-        <Card className="hover:shadow-md transition-shadow sm:col-span-1 lg:col-span-3">
+        <Card className="hover:shadow-md transition-shadow">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base md:text-lg">
               <CalendarRange className="h-5 w-5 text-primary" />
@@ -569,8 +602,8 @@ export default function ApprovalsMedicalPermissionsPage() {
             <CardDescription>Busque y filtre solicitudes médicas</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-              <div className="xl:col-span-2">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+              <div className="sm:col-span-2 lg:col-span-1">
                 <Label className="text-xs text-muted-foreground">Buscar</Label>
                 <div className="flex items-center gap-2">
                   <Search className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -618,23 +651,21 @@ export default function ApprovalsMedicalPermissionsPage() {
                 </Select>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 md:col-span-2 xl:col-span-1">
-                <div>
-                  <Label className="text-xs text-muted-foreground">Desde</Label>
-                  <Input
-                    type="date"
-                    value={filters.from ?? ""}
-                    onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value || undefined }))}
-                  />
-                </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground">Hasta</Label>
-                  <Input
-                    type="date"
-                    value={filters.to ?? ""}
-                    onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value || undefined }))}
-                  />
-                </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Desde</Label>
+                <Input
+                  type="date"
+                  value={filters.from ?? ""}
+                  onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value || undefined }))}
+                />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Hasta</Label>
+                <Input
+                  type="date"
+                  value={filters.to ?? ""}
+                  onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value || undefined }))}
+                />
               </div>
             </div>
 
@@ -710,20 +741,12 @@ export default function ApprovalsMedicalPermissionsPage() {
 
                     <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                       <div>
-                        <span className="text-muted-foreground">Tipo: </span>
-                        {getTypeName(p.permissionTypeId)}
+                        <span className="text-muted-foreground">Período: </span>
+                        {formatPermissionPeriod(p.startDate, p.endDate, fmtDate)}
                       </div>
                       <div>
-                        <span className="text-muted-foreground">Horas: </span>
-                        {p.hourTaken ?? 0}
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground">Desde: </span>
-                        {fmtDate(p.startDate)}
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground">Hasta: </span>
-                        {fmtDate(p.endDate)}
+                        <span className="text-muted-foreground">Duración: </span>
+                        {formatPermissionDuration(p.hourTaken)}
                       </div>
                       <div className="col-span-2">
                         <span className="text-muted-foreground">Motivo: </span>
@@ -772,15 +795,11 @@ export default function ApprovalsMedicalPermissionsPage() {
                 <Table>
                   <TableHeader className="sticky top-0 bg-card z-10">
                     <TableRow>
-                      <TableHead>ID</TableHead>
                       <TableHead>Empleado</TableHead>
-                      <TableHead>Tipo</TableHead>
-                      <TableHead>Creado</TableHead>
-                      <TableHead>Desde</TableHead>
-                      <TableHead>Hasta</TableHead>
-                      <TableHead>Horas</TableHead>
-                      <TableHead>Estado</TableHead>
+                      <TableHead>Período</TableHead>
+                      <TableHead>Duración</TableHead>
                       <TableHead>Motivo</TableHead>
+                      <TableHead>Estado</TableHead>
                       <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -796,9 +815,7 @@ export default function ApprovalsMedicalPermissionsPage() {
 
                       return (
                         <TableRow key={getPermissionKey(p, i)}>
-                          <TableCell>{p.id ?? "—"}</TableCell>
-
-                          <TableCell className="max-w-[240px]">
+                          <TableCell className="max-w-[260px]">
                             <div className="flex items-center gap-2">
                               <User className="h-4 w-4 text-muted-foreground" />
                               <div className="truncate">
@@ -808,15 +825,19 @@ export default function ApprovalsMedicalPermissionsPage() {
                                 {emp?.departmentName && (
                                   <div className="text-xs text-muted-foreground truncate">{emp.departmentName}</div>
                                 )}
+                                <div className="text-xs text-muted-foreground">Registrado: {fmtDateTime(created)}</div>
                               </div>
                             </div>
                           </TableCell>
 
-                          <TableCell>{getTypeName(p.permissionTypeId)}</TableCell>
-                          <TableCell>{fmtDateTime(created)}</TableCell>
-                          <TableCell>{fmtDate(p.startDate)}</TableCell>
-                          <TableCell>{fmtDate(p.endDate)}</TableCell>
-                          <TableCell>{p.hourTaken ?? 0}</TableCell>
+                          <TableCell className="whitespace-nowrap text-sm">
+                            {formatPermissionPeriod(p.startDate, p.endDate, fmtDate)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-sm">{formatPermissionDuration(p.hourTaken)}</TableCell>
+
+                          <TableCell title={p.justification || ""} className="max-w-[320px]">
+                            <span className="line-clamp-2 break-words text-sm">{p.justification || "—"}</span>
+                          </TableCell>
 
                           <TableCell>
                             <Badge className={chip.color}>
@@ -825,42 +846,35 @@ export default function ApprovalsMedicalPermissionsPage() {
                             </Badge>
                           </TableCell>
 
-                          <TableCell title={p.justification || ""} className="max-w-[320px]">
-                            {(p.justification || "—").length > 60
-                              ? (p.justification || "—").slice(0, 60) + "…"
-                              : p.justification || "—"}
-                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-2 flex-wrap">
+                              <RowAction
+                                action="view"
+                                label="Ver adjuntos"
+                                onClick={() => {
+                                  setSelectedPermission(p);
+                                  setIsDocsOpen(true);
+                                }}
+                              />
 
-                          <TableCell className="text-right space-x-2 whitespace-nowrap">
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => {
-                                setSelectedPermission(p);
-                                setIsDocsOpen(true);
-                              }}
-                            >
-                              <Paperclip className="h-4 w-4 mr-1" />
-                              Adjuntos
-                            </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={!canAct || approvePermMut.isPending}
+                                onClick={() => p.id && approvePermMut.mutate({ id: p.id })}
+                              >
+                                Aprobar
+                              </Button>
 
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={!canAct || approvePermMut.isPending}
-                              onClick={() => p.id && approvePermMut.mutate({ id: p.id })}
-                            >
-                              Aprobar
-                            </Button>
-
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              disabled={!canAct || rejectPermMut.isPending}
-                              onClick={() => p.id && rejectPermMut.mutate({ id: p.id })}
-                            >
-                              Rechazar
-                            </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                disabled={!canAct || rejectPermMut.isPending}
+                                onClick={() => p.id && rejectPermMut.mutate({ id: p.id })}
+                              >
+                                Rechazar
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       );

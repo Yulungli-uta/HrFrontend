@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import PermissionRecordCell from "@/components/permissions/PermissionRecordCell";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import {
@@ -31,6 +32,7 @@ import {
   DirectoryParametersAPI,
   TiposPermisosAPI,
   type ApiResponse,
+  OccupationalMedicalAPI,
 } from "@/lib/api";
 
 import { useAuth } from "@/features/auth";
@@ -56,6 +58,11 @@ const permStatusLabels: Record<string, string> = {
   Cancelled: "Cancelado",
   Annulled: "Anulado",
   Anulado: "Anulado",
+  // Solicitudes del médico ocupacional aún en trámite (solo consulta)
+  OCC_PENDING_BOSS: "Médico ocup.: pendiente del jefe",
+  OCC_PENDING_MEDICAL: "Médico ocup.: pendiente del médico",
+  OCC_BOSS_REJECTED: "Médico ocup.: rechazada por el jefe",
+  OCC_MEDICAL_REJECTED: "Médico ocup.: no procede",
 };
 
 const permStatusColors: Record<string, string> = {
@@ -66,6 +73,10 @@ const permStatusColors: Record<string, string> = {
   Cancelled: "bg-muted text-foreground hover:bg-muted",
   Annulled: "bg-muted text-foreground hover:bg-muted",
   Anulado: "bg-muted text-foreground hover:bg-muted",
+  OCC_PENDING_BOSS: "bg-warning/15 text-warning hover:bg-warning/15",
+  OCC_PENDING_MEDICAL: "bg-warning/15 text-warning hover:bg-warning/15",
+  OCC_BOSS_REJECTED: "bg-destructive/15 text-destructive hover:bg-destructive/15",
+  OCC_MEDICAL_REJECTED: "bg-destructive/15 text-destructive hover:bg-destructive/15",
 };
 
 const vacStatusLabels: Record<string, string> = {
@@ -360,9 +371,18 @@ export default function PermissionsPage() {
     return Array.isArray(data) ? data : [];
   }, [typesResp]);
 
+  // Catálogo completo (incluye tipos ya inactivos) solo para mostrar el nombre de permisos antiguos o de un tipo inactivado después.
+  const { data: allTypesResp } = useQuery<ApiResponse<PermissionType[]>>({
+    queryKey: ["/api/v1/rh/permission-types"],
+    queryFn: () => TiposPermisosAPI.list(),
+    refetchOnWindowFocus: false,
+    staleTime: 10 * 60 * 1000,
+  });
+
   const typeNameById = useMemo(() => {
-    return new Map<number, string>(permissionTypes.map((t) => [Number(t.typeId), String(t.name)]));
-  }, [permissionTypes]);
+    const all = allTypesResp?.status === "success" && Array.isArray(allTypesResp.data) ? allTypesResp.data : [];
+    return new Map<number, string>([...all, ...permissionTypes].map((t) => [Number(t.typeId), String(t.name)]));
+  }, [permissionTypes, allTypesResp]);
 
   const getTypeName = (p: any) => resolvePermissionTypeName(p, typeNameById);
 
@@ -426,10 +446,30 @@ export default function PermissionsPage() {
 
   const timeBalance = useMemo(() => extractTimeBalance(balanceResp), [balanceResp]);
 
+  // Solicitudes del médico ocupacional todavía en trámite: se muestran unidas a los permisos (solo lectura).
+  const { data: occMedResp } = useQuery({
+    queryKey: ["/api/v1/rh/occupational-medical/my-requests", employeeId],
+    queryFn: () => OccupationalMedicalAPI.getMyRequests(),
+    enabled: employeeId > 0,
+    refetchOnWindowFocus: false,
+  });
+
   const permissions = useMemo(() => {
     const data = permissionsResp?.status === "success" ? permissionsResp.data ?? [] : [];
-    return Array.isArray(data) ? data : [];
-  }, [permissionsResp]);
+    const base: any[] = Array.isArray(data) ? data : [];
+    const occ = occMedResp?.status === "success" && Array.isArray(occMedResp.data) ? occMedResp.data : [];
+    const occRows = occ.map((r) => ({
+      isExternalRequest: true,
+      externalRequestId: r.externalRequestId,
+      permissionTypeName: "Médico ocupacional",
+      typeName: "Médico ocupacional",
+      startDate: r.startDate,
+      endDate: r.endDate,
+      status: `OCC_${r.reason}`,
+      createdAt: r.submittedAt,
+    }));
+    return [...base, ...occRows];
+  }, [permissionsResp, occMedResp]);
 
   const vacations = useMemo(() => {
     const data = vacationsResp?.status === "success" ? vacationsResp.data ?? [] : [];
@@ -475,6 +515,31 @@ export default function PermissionsPage() {
     if (to && x > to) return false;
     return true;
   };
+
+  // Origen de los permisos visibles: cuáles nacieron del sistema del médico ocupacional (y su N° de solicitud).
+  const ownPermissionIds = useMemo(
+    () => permissions.filter((p: any) => !p.isExternalRequest).map((p: any) => Number(getPermissionId(p))).filter((n: number) => Number.isFinite(n)).slice(0, 500),
+    [permissions],
+  );
+  const { data: originsResp } = useQuery({
+    queryKey: ["/api/v1/rh/occupational-medical/permission-origins", ownPermissionIds],
+    queryFn: () => OccupationalMedicalAPI.getPermissionOrigins(ownPermissionIds),
+    enabled: ownPermissionIds.length > 0,
+    refetchOnWindowFocus: false,
+  });
+  const permissionOrigins: Record<string, number> = originsResp?.status === "success" ? originsResp.data : {};
+
+  const renderRecord = (p: any) =>
+    p.isExternalRequest ? (
+      <PermissionRecordCell kind="request" id={p.externalRequestId} source="OCC_MED" />
+    ) : (
+      <PermissionRecordCell
+        kind="permission"
+        id={getPermissionId(p)}
+        source={permissionOrigins[String(getPermissionId(p))] ? "OCC_MED" : "HR"}
+        externalRequestId={permissionOrigins[String(getPermissionId(p))]}
+      />
+    );
 
   const filteredPermissions = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -917,6 +982,7 @@ export default function PermissionsPage() {
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="truncate font-medium">{getTypeName(p) || "Permiso"}</div>
+                            <div className="mt-1">{renderRecord(p)}</div>
                             <div className="mt-1 text-xs text-muted-foreground">
                               {fmtDate(p.startDate)} → {fmtDate(p.endDate ?? p.startDate)}
                             </div>
@@ -946,7 +1012,7 @@ export default function PermissionsPage() {
                     <table className="w-full text-sm">
                       <thead className="sticky top-0 bg-muted/30">
                         <tr className="text-left">
-                          <th className="p-2">#</th>
+                          <th className="p-2">Registro</th>
                           <th className="p-2">Tipo</th>
                           <th className="p-2">Desde</th>
                           <th className="p-2">Hasta</th>
@@ -960,7 +1026,7 @@ export default function PermissionsPage() {
                             key={String(getPermissionId(p) ?? `${p?.startDate}-${p?.endDate}-${Math.random()}`)}
                             className="border-t"
                           >
-                            <td className="p-2">#{getPermissionId(p) ?? "-"}</td>
+                            <td className="p-2">{renderRecord(p)}</td>
                             <td className="p-2">{getTypeName(p) || "-"}</td>
                             <td className="p-2">{fmtDate(p.startDate)}</td>
                             <td className="p-2">{fmtDate(p.endDate ?? p.startDate)}</td>

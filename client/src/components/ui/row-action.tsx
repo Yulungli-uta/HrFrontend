@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Pencil, Trash2, Eye, Download, Copy, RefreshCw, History, Loader2, type LucideIcon } from "lucide-react"
+import { Pencil, Trash2, Eye, Download, Copy, RefreshCw, History, Loader2, ChevronRight, Play, type LucideIcon } from "lucide-react"
 
 import { ActionIconButton, type ActionIconButtonProps } from "@/components/ui/action-icon-button"
 
@@ -18,6 +18,8 @@ export const ROW_ACTIONS = {
   duplicate: { icon: Copy, label: "Duplicar", tone: "default" },
   refresh: { icon: RefreshCw, label: "Actualizar", tone: "default" },
   history: { icon: History, label: "Ver historial", tone: "muted" },
+  detail: { icon: ChevronRight, label: "Abrir detalle", tone: "muted" },
+  run: { icon: Play, label: "Ejecutar ahora", tone: "primary" },
 } as const satisfies Record<string, { icon: LucideIcon; label: string; tone: Tone }>
 
 export type RowActionKey = keyof typeof ROW_ACTIONS

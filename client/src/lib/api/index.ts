@@ -69,6 +69,7 @@ export type { AttendanceCalculationRequestDto as CvAttendanceRequestDto } from '
 export * from './services/massVacationPlans';
 export * from './services/userPreferences';
 export * from './services/punchPolicy';
+export * from './services/adUsers';
 
 // Asistencia
 export { 
@@ -78,6 +79,7 @@ export {
   CalculosAsistenciaAPI,
   PermisosAPI,
   TiposPermisosAPI,
+  OccupationalMedicalAPI,
   VacacionesAPI,
   HorariosAPI,
   HorariosEmpleadosAPI,
@@ -89,7 +91,7 @@ export {
   TimeBalanceAPI,
   TimeAPI,
 } from './services/attendance';
-export type { TimeResponse } from './services/attendance';
+export type { TimeResponse, OccMedPendingRequest, OccMedPendingPage } from './services/attendance';
 
 // Contratos y relaciones contractuales
 export * from './services/contracts';
@@ -295,6 +297,17 @@ export type {
 
 // Jobs programados (ejecución manual)
 export { ScheduledJobsAPI } from './services/jobs';
+export type {
+  ScheduledJobInfo,
+  ScheduledJobUpdate,
+  ScheduledJobRunResult,
+  ScheduledJobDefinition,
+  ScheduledJobCreate,
+  ScheduledJobExecution,
+  ScheduledJobHistoryItem,
+  JobsPagedResult,
+  CronPreview,
+} from './services/jobs';
 export type {
   ContractExpirationResult,
   StudentEnrollmentSyncResult,

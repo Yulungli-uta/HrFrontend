@@ -115,6 +115,50 @@ export const PermisosAPI = {
 };
 
 // =============================================================================
+// Médico ocupacional: solicitudes en trámite (solo lectura) y estado de asistencia de permisos
+// =============================================================================
+
+export interface OccMedPendingRequest {
+  /** Sistema de origen del registro (siempre el del médico ocupacional). */
+  source?: string;
+  externalRequestId: number;
+  employeeId?: number | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  submittedAt?: string | null;
+  /** PENDING_BOSS | BOSS_REJECTED | PENDING_MEDICAL | MEDICAL_REJECTED */
+  reason: string;
+}
+
+export interface OccMedPendingPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: OccMedPendingRequest[];
+}
+
+export const OccupationalMedicalAPI = {
+  getPendingRequests: (page: number, pageSize: number): Promise<ApiResponse<OccMedPendingPage>> =>
+    apiFetch<OccMedPendingPage>(`/api/v1/rh/occupational-medical/pending-requests?page=${page}&pageSize=${pageSize}`),
+
+  /** Permisos de HR que nacieron del sistema del médico: ID de permiso → N° de solicitud en ese sistema. Los demás no aparecen. */
+  getPermissionOrigins: (ids: number[]): Promise<ApiResponse<Record<string, number>>> =>
+    apiFetch<Record<string, number>>(
+      `/api/v1/rh/occupational-medical/permission-origins?${ids.slice(0, 500).map((id) => `ids=${id}`).join("&")}`,
+    ),
+
+  /** Solicitudes en trámite del empleado autenticado (para unirlas a su lista personal de permisos). */
+  getMyRequests: (): Promise<ApiResponse<OccMedPendingRequest[]>> =>
+    apiFetch<OccMedPendingRequest[]>('/api/v1/rh/occupational-medical/my-requests'),
+
+  /** Estado de procesamiento en asistencia por permiso: PENDING | OK | NA | REVIEW | NONE. */
+  getAttendanceStatus: (ids: number[]): Promise<ApiResponse<Record<string, string>>> =>
+    apiFetch<Record<string, string>>(
+      `/api/v1/rh/occupational-medical/attendance-status?${ids.slice(0, 500).map((id) => `ids=${id}`).join("&")}`,
+    ),
+};
+
+// =============================================================================
 // API de Tipos de Permisos
 // =============================================================================
 

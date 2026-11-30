@@ -44,7 +44,6 @@ const ScheduleChangePlansPage = lazy(() => import("@/pages/ScheduleChangePlansPa
 const CertificationFinancePage = lazy(() => import("@/pages/CertificationFinance"));
 const EmployeeSchedulesPage = lazy(() => import("@/pages/EmployeeSchedules"));
 const PermissionTypesPage = lazy(() => import("@/pages/PermissionTypes"));
-const ApprovalsMedicalPermissionsPage = lazy(() => import("@/pages/ApprovalsMedicalPermissions"));
 const ApprovalsPermissionsPage = lazy(() => import("@/pages/ApprovalsPermissions"));
 const JobActivitiesPage = lazy(() => import("@/pages/JobActivities"));
 const ReferenceTypesPage = lazy(() => import("@/pages/ReferenceTypes"));
@@ -439,7 +438,8 @@ export const routes: RouteConfig[] = [
   },
   {
     path: "/ApprovalsMedicalPermissions",
-    component: ApprovalsMedicalPermissionsPage,
+    // Pantalla retirada: los permisos de médico ocupacional se crean solos desde el sistema del médico y se consultan en Aprobaciones de permisos.
+    component: () => <Redirect to="/ApprovalsPermissions" />,
     requiredPath: "/ApprovalsMedicalPermissions"
   },
   {

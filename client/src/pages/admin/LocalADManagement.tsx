@@ -39,6 +39,7 @@ import type { LocalAdUserResponse, LocalAdGroupResponse, EntraSyncResult } from 
 import { useToast } from "@/hooks/use-toast";
 import { parseApiError } from "@/lib/error-handling";
 import LocalAdUserForm from "@/components/forms/LocalAdUserForm";
+import { AdUsersSyncTab } from "@/components/admin/AdUsersSyncTab";
 
 const PAGE_SIZE = 50;
 
@@ -975,7 +976,7 @@ export default function LocalADManagementPage() {
 
       {/* Tabs */}
       <Tabs defaultValue="users">
-        <TabsList className="max-sm:flex max-sm:justify-start grid w-full max-w-xs grid-cols-2">
+        <TabsList className="max-sm:flex max-sm:justify-start grid w-full max-w-md grid-cols-3">
           <TabsTrigger value="users" className="flex items-center gap-2">
             <Users className="h-4 w-4" />
             Usuarios
@@ -983,6 +984,10 @@ export default function LocalADManagementPage() {
           <TabsTrigger value="groups" className="flex items-center gap-2">
             <FolderOpen className="h-4 w-4" />
             Grupos
+          </TabsTrigger>
+          <TabsTrigger value="snapshot" className="flex items-center gap-2">
+            <RefreshCw className="h-4 w-4" />
+            Copia en BD
           </TabsTrigger>
         </TabsList>
 
@@ -992,6 +997,10 @@ export default function LocalADManagementPage() {
 
         <TabsContent value="groups" className="mt-6">
           <GroupsTab />
+        </TabsContent>
+
+        <TabsContent value="snapshot" className="mt-6">
+          <AdUsersSyncTab />
         </TabsContent>
       </Tabs>
     </div>

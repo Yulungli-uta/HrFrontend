@@ -38,8 +38,12 @@ import {
   TiposPermisosAPI,
   JustificationsAPI,
   handleApiError,
+  OccupationalMedicalAPI,
 } from "@/lib/api";
+import PermissionRecordCell from "@/components/permissions/PermissionRecordCell";
+import OccupationalMedicalPendingTab from "@/components/permissions/OccupationalMedicalPendingTab";
 import { useEmployeeLookupMap } from "@/hooks/useEmployeeLookupMap";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import {
   CalendarCheck,
   Sun,
@@ -145,6 +149,20 @@ function parseDateSafe(s?: string): Date | null {
   const only = str.split("T")[0];
   const d2 = new Date(only);
   return isNaN(d2.getTime()) ? null : d2;
+}
+
+/** Chip del estado de procesamiento del permiso en la asistencia (solo los aprobados tienen efecto). */
+function attendanceChip(state: string | undefined, canonicalStatus: string) {
+  if (canonicalStatus !== "Approved") return <span className="text-muted-foreground">—</span>;
+  const map: Record<string, { label: string; tone: StatusTone }> = {
+    OK: { label: "Procesado", tone: "success" },
+    PENDING: { label: "Pendiente", tone: "warning" },
+    REVIEW: { label: "En revisión", tone: "danger" },
+    NA: { label: "No aplica", tone: "neutral" },
+    NONE: { label: "Sin procesar", tone: "warning" },
+  };
+  const chip = state ? map[state] : undefined;
+  return chip ? <StatusBadge tone={chip.tone}>{chip.label}</StatusBadge> : <span className="text-muted-foreground">—</span>;
 }
 
 const fmtDate = (s?: string | null) => {
@@ -395,7 +413,7 @@ export default function ApprovalsPermissions() {
     justRes?.status === "success" ? safeArray(justRes.data).map(normalizeJustification) : [];
 
   /* --------- Filtros UI --------- */
-  const [tab, setTab] = useState<"permisos" | "vacaciones" | "justificaciones">("permisos");
+  const [tab, setTab] = useState<"permisos" | "vacaciones" | "justificaciones" | "medico">("permisos");
 
   // Inicial: año actual + estado pendiente/planeado/pendiente
   const [permFilters, setPermFilters] = useState<{
@@ -468,6 +486,25 @@ export default function ApprovalsPermissions() {
         return (b.id ?? 0) - (a.id ?? 0);
       });
   }, [allPerms, permFilters, employeesMap, permissionTypes]);
+
+  // Estado de procesamiento en asistencia de los permisos visibles (solo aprobados tienen efecto).
+  const approvedPermIds = useMemo(
+    () => filteredPerms.filter((p) => p.id && canonicalPermissionStatus(p.status) === "Approved").map((p) => p.id as number).slice(0, 500),
+    [filteredPerms],
+  );
+  const { data: attendanceStatesRes } = useQuery({
+    queryKey: ["/api/v1/rh/occupational-medical/attendance-status", approvedPermIds],
+    enabled: approvedPermIds.length > 0,
+    queryFn: () => OccupationalMedicalAPI.getAttendanceStatus(approvedPermIds),
+  });
+  const allPermIds = useMemo(() => filteredPerms.map((p) => p.id as number).filter((n) => Number.isFinite(n)).slice(0, 500), [filteredPerms]);
+  const { data: originsRes } = useQuery({
+    queryKey: ["/api/v1/rh/occupational-medical/permission-origins", allPermIds],
+    enabled: allPermIds.length > 0,
+    queryFn: () => OccupationalMedicalAPI.getPermissionOrigins(allPermIds),
+  });
+  const permissionOrigins: Record<string, number> = originsRes?.status === "success" ? originsRes.data : {};
+  const attendanceStates: Record<string, string> = attendanceStatesRes?.status === "success" ? attendanceStatesRes.data : {};
 
   const filteredVacs = useMemo(() => {
     return allVacs
@@ -904,7 +941,7 @@ export default function ApprovalsPermissions() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as any)} className="space-y-6">
         <div className="sticky top-0 z-30 bg-card/90 backdrop-blur border-b">
           <div className="container mx-auto px-0 py-3">
-            <TabsList className="max-sm:flex max-sm:justify-start grid w-full grid-cols-3 overflow-x-auto rounded-lg">
+            <TabsList className="max-sm:flex max-sm:justify-start grid w-full grid-cols-4 overflow-x-auto rounded-lg">
               <TabsTrigger value="permisos" className="flex items-center gap-2 text-xs sm:text-sm">
                 <CalendarCheck className="h-4 w-4" /> Permisos ({allPerms.length})
               </TabsTrigger>
@@ -914,9 +951,16 @@ export default function ApprovalsPermissions() {
               <TabsTrigger value="justificaciones" className="flex items-center gap-2 text-xs sm:text-sm">
                 <ClipboardCheck className="h-4 w-4" /> Justificaciones ({allJusts.length})
               </TabsTrigger>
+              <TabsTrigger value="medico" className="flex items-center gap-2 text-xs sm:text-sm">
+                <CalendarCheck className="h-4 w-4" /> Médico ocupacional
+              </TabsTrigger>
             </TabsList>
           </div>
         </div>
+
+        <TabsContent value="medico" className="space-y-4">
+          <OccupationalMedicalPendingTab />
+        </TabsContent>
 
         {/* ======================= Permisos ======================= */}
         <TabsContent value="permisos" className="space-y-4">
@@ -1096,7 +1140,7 @@ export default function ApprovalsPermissions() {
                     <Table>
                       <TableHeader className="sticky top-0 bg-card z-10">
                         <TableRow>
-                          <TableHead>ID</TableHead>
+                          <TableHead>Registro</TableHead>
                           <TableHead>Empleado</TableHead>
                           <TableHead>Tipo</TableHead>
                           <TableHead>Creado</TableHead>
@@ -1104,6 +1148,7 @@ export default function ApprovalsPermissions() {
                           <TableHead>Hasta</TableHead>
                           <TableHead>Horas</TableHead>
                           <TableHead>Estado</TableHead>
+                          <TableHead>Asistencia</TableHead>
                           <TableHead>Motivo</TableHead>
                           <TableHead className="text-right">Acciones</TableHead>
                         </TableRow>
@@ -1118,7 +1163,14 @@ export default function ApprovalsPermissions() {
                           const created = primaryPermCreated(p);
                           return (
                             <TableRow key={getPermissionKey(p, i)}>
-                              <TableCell>{p.id ?? "—"}</TableCell>
+                              <TableCell>
+                                <PermissionRecordCell
+                                  kind="permission"
+                                  id={p.id}
+                                  source={p.id && permissionOrigins[String(p.id)] ? "OCC_MED" : "HR"}
+                                  externalRequestId={p.id ? permissionOrigins[String(p.id)] : undefined}
+                                />
+                              </TableCell>
                               <TableCell className="max-w-[240px]">
                                 <div className="flex items-center gap-2">
                                   <User className="h-4 w-4 text-muted-foreground" />
@@ -1142,6 +1194,9 @@ export default function ApprovalsPermissions() {
                                   <Icon className="h-3 w-3 mr-1" />
                                   {chip.label}
                                 </Badge>
+                              </TableCell>
+                              <TableCell>
+                                {attendanceChip(p.id ? attendanceStates[String(p.id)] : undefined, canonical)}
                               </TableCell>
                               <TableCell title={p.justification || ""} className="max-w-[320px]">
                                 {(p.justification || "—").length > 60

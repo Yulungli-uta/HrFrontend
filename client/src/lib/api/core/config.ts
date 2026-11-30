@@ -116,6 +116,7 @@ export function resolveBaseUrl(path: string): string {
     '/api/user-activity',
     '/api/user-employees',
     '/api/local-ad',
+    '/api/ad-users',
     '/api/provisioning',
     '/api/licenses',
   ];
