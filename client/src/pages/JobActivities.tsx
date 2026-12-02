@@ -42,7 +42,6 @@ import {
   OccupationalGroupAPI,
   TiposReferenciaAPI,
   ActivityAPI,
-  AdditionalActivityAPI,
   JobActivityAPI,
   type ApiResponse,
   type PagedRequest,
@@ -362,29 +361,15 @@ export default function JobActivitiesPage() {
         isActive: data.isActive,
       };
 
-      if (data.activitiesType === "LABORAL") {
-        if (data.activitiesID && data.activitiesID > 0) {
-          const res = await ActivityAPI.update(data.activitiesID, payload);
-          return ensureSuccess(res, "Error al actualizar actividad laboral");
-        } else {
-          const res = await ActivityAPI.create(payload);
-          return ensureSuccess(res, "Error al crear actividad laboral");
-        }
-      } else {
-        if (data.activitiesID && data.activitiesID > 0) {
-          const res = await AdditionalActivityAPI.update(
-            data.activitiesID,
-            payload
-          );
-          return ensureSuccess(
-            res,
-            "Error al actualizar actividad adicional"
-          );
-        } else {
-          const res = await AdditionalActivityAPI.create(payload);
-          return ensureSuccess(res, "Error al crear actividad adicional");
-        }
+      // Ambos tipos (LABORAL y ADICIONAL) son filas del catálogo tbl_Activities y se distinguen por
+      // activitiesType; AdditionalActivityAPI es el vínculo contrato–actividad (llave compuesta), no este catálogo.
+      const label = data.activitiesType === "LABORAL" ? "laboral" : "adicional";
+      if (data.activitiesID && data.activitiesID > 0) {
+        const res = await ActivityAPI.update(data.activitiesID, payload);
+        return ensureSuccess(res, `Error al actualizar actividad ${label}`);
       }
+      const res = await ActivityAPI.create(payload);
+      return ensureSuccess(res, `Error al crear actividad ${label}`);
     },
     onSuccess: () => {
       invalidateCatalogs();
