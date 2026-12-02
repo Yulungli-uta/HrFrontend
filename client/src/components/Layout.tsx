@@ -90,7 +90,7 @@ export default function Layout({ children }: LayoutProps) {
 
   /* ── Render principal ── */
   return (
-    <div className="flex h-screen supports-[height:100dvh]:h-dvh overflow-hidden bg-background">
+    <div className="relative flex h-screen supports-[height:100dvh]:h-dvh overflow-hidden bg-background">
       <a
         href="#main-content"
         onClick={skipToContent}
@@ -124,7 +124,7 @@ export default function Layout({ children }: LayoutProps) {
           tabIndex={-1}
           className="flex-1 overflow-hidden bg-background flex flex-col focus:outline-none"
         >
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 animate-fade-in">
+          <div className="relative flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 animate-fade-in">
             {children}
           </div>
         </main>

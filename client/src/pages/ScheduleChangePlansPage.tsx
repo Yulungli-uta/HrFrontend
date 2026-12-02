@@ -481,7 +481,7 @@ function CreateScheduleChangePlanDialog({
                     <div></div>
                   </div>
 
-                  <div className="max-h-[380px] overflow-y-auto divide-y">
+                  <div className="scrollbar-subtle max-h-[min(23.75rem,60dvh)] overflow-y-auto divide-y">
                     {visibleSelectedEmployees.length === 0 ? (
                       <div className="p-4 text-sm text-muted-foreground">
                         No hay colaboradores seleccionados.
@@ -618,7 +618,7 @@ function CreateScheduleChangePlanDialog({
                       Selecciona colaboradores para registrar observaciones opcionales.
                     </div>
                   ) : (
-                    <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">
+                    <div className="scrollbar-subtle space-y-3 max-h-[min(22.5rem,60dvh)] overflow-y-auto pr-1">
                       {selectedEmployees.map((employee) => (
                         <div key={employee.employeeID} className="space-y-2 rounded-md border p-3">
                           <div>

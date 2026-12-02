@@ -592,8 +592,8 @@ function BulkAdjustmentTab() {
             </div>
           )}
 
-          <div className="max-h-80 overflow-y-auto border rounded-md">
-            <Table>
+          <div className="border rounded-md">
+            <Table containerClassName="max-h-[min(20rem,60dvh)]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Cédula</TableHead>
@@ -634,8 +634,8 @@ function BulkAdjustmentTab() {
           <h3 className="font-semibold">
             Resultado: {results.filter((r) => r.success).length} de {results.length} cargadas correctamente
           </h3>
-          <div className="max-h-96 overflow-y-auto border rounded-md">
-            <Table>
+          <div className="border rounded-md">
+            <Table containerClassName="max-h-[min(24rem,60dvh)]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Cédula</TableHead>

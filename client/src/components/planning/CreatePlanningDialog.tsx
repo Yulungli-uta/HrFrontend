@@ -915,7 +915,7 @@ export default function CreatePlanningDialog({
                 </div>
 
                 <div className="border rounded-md">
-                  <div className="max-h-52 sm:max-h-56 md:max-h-64 overflow-y-auto p-3 space-y-2">
+                  <div className="scrollbar-subtle max-h-[min(13rem,60dvh)] sm:max-h-[min(14rem,60dvh)] md:max-h-[min(16rem,60dvh)] overflow-y-auto p-3 space-y-2">
                     {selectedEmployees.length === 0 ? (
                       <div className="text-sm text-muted-foreground">
                         No has agregado empleados.

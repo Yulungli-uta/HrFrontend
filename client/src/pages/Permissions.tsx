@@ -973,7 +973,7 @@ export default function PermissionsPage() {
                 <div className="p-2 text-sm text-muted-foreground">Cargando permisos...</div>
               ) : (
                 <>
-                  <div className="grid max-h-[calc(100vh-380px)] grid-cols-1 gap-3 overflow-auto pr-1 md:hidden">
+                  <div className="scrollbar-subtle grid max-h-[calc(100dvh-23.75rem)] grid-cols-1 gap-3 overflow-auto pr-1 md:hidden">
                     {pagedPermissions.map((p: any) => (
                       <div
                         key={String(getPermissionId(p) ?? `${p?.startDate}-${p?.endDate}-${Math.random()}`)}
@@ -1008,7 +1008,7 @@ export default function PermissionsPage() {
                     )}
                   </div>
 
-                  <div className="hidden max-h-[calc(100vh-380px)] overflow-auto rounded-lg border md:block">
+                  <div className="scrollbar-prominent hidden max-h-[calc(100dvh-23.75rem)] overflow-auto rounded-lg border md:block">
                     <table className="w-full text-sm">
                       <thead className="sticky top-0 bg-muted/30">
                         <tr className="text-left">
@@ -1079,7 +1079,7 @@ export default function PermissionsPage() {
                 <div className="p-2 text-sm text-muted-foreground">Cargando vacaciones...</div>
               ) : (
                 <>
-                  <div className="grid max-h-[calc(100vh-380px)] grid-cols-1 gap-3 overflow-auto pr-1 md:hidden">
+                  <div className="scrollbar-subtle grid max-h-[calc(100dvh-23.75rem)] grid-cols-1 gap-3 overflow-auto pr-1 md:hidden">
                     {pagedVacations.map((v: any) => (
                       <div
                         key={String(v?.vacationId ?? v?.id ?? `${v?.startDate}-${v?.endDate}-${Math.random()}`)}
@@ -1113,7 +1113,7 @@ export default function PermissionsPage() {
                     )}
                   </div>
 
-                  <div className="hidden max-h-[calc(100vh-380px)] overflow-auto rounded-lg border md:block">
+                  <div className="scrollbar-prominent hidden max-h-[calc(100dvh-23.75rem)] overflow-auto rounded-lg border md:block">
                     <table className="w-full text-sm">
                       <thead className="sticky top-0 bg-muted/30">
                         <tr className="text-left">

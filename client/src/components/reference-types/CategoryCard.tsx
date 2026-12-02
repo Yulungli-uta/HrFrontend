@@ -73,7 +73,7 @@ export function CategoryCard({ category, types, onEdit }: CategoryCardProps) {
         </div>
       </div>
 
-      <ul className={cn("flex-1 divide-y divide-border border-t border-border", expanded && "max-h-80 overflow-y-auto")}>
+      <ul className={cn("scrollbar-subtle flex-1 divide-y divide-border border-t border-border", expanded && "max-h-[min(20rem,60dvh)] overflow-y-auto")}>
         {visible.map((type) => {
           const label = type.Description?.trim() || humanize(type.Name) || "—";
           // El código solo se muestra aparte cuando la etiqueta es distinta (si no, repetiría lo mismo)

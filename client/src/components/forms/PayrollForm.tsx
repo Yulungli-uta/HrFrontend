@@ -192,7 +192,7 @@ export default function PayrollForm({ onSuccess, onCancel, onDirtyChange }: Payr
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-h-96 overflow-y-auto">
+            <div className="scrollbar-subtle grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-h-[min(24rem,60dvh)] overflow-y-auto">
               {employees?.map((employee) => {
                 const employeeId = employee.id;
                 if (employeeId == null) return null;

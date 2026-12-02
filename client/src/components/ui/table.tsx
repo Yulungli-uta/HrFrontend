@@ -9,10 +9,15 @@ export interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
    * tabla ancha con desplazamiento horizontal (matrices, reportes). También se conserva si declara un ancho mínimo (`min-w-…`).
    */
   mobile?: "stack" | "scroll"
+  /**
+   * Clases del contenedor con scroll de la tabla. Para limitar la altura de una tabla larga use aquí `max-h-…`: así el encabezado
+   * `sticky` funciona y no hay un segundo contenedor con scroll alrededor (doble barra).
+   */
+  containerClassName?: string
 }
 
-const Table = React.forwardRef<HTMLTableElement, TableProps>(({ className, mobile, ...props }, ref) => (
-  <div className="relative w-full overflow-auto">
+const Table = React.forwardRef<HTMLTableElement, TableProps>(({ className, mobile, containerClassName, ...props }, ref) => (
+  <div className={cn("scrollbar-prominent relative w-full overflow-auto", containerClassName)}>
     <table
       ref={ref}
       data-mobile={mobile}

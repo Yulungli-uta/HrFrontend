@@ -395,8 +395,8 @@ function PlanDetailDialog({ plan, onClose, onChanged }: { plan: MassVacationPlan
             <Loader2 className="h-5 w-5 animate-spin" /> Cargando personal…
           </div>
         ) : (
-          <div className="rounded-lg border overflow-x-auto max-h-[45vh] overflow-y-auto">
-            <Table>
+          <div className="rounded-lg border">
+            <Table containerClassName="max-h-[45dvh]">
               <TableHeader className="sticky top-0 bg-background">
                 <TableRow>
                   <TableHead>Empleado</TableHead>

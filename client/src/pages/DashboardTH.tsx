@@ -723,8 +723,8 @@ export default function DashboardTH() {
                 </div>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="overflow-auto max-h-[260px]">
-                  <Table>
+                <div>
+                  <Table containerClassName="max-h-[min(16.25rem,60dvh)]">
                     <TableHeader>
                       <TableRow>
                         <TableHead className="text-xs">Código</TableHead>
@@ -861,7 +861,7 @@ export default function DashboardTH() {
                     </BarChart>
                   </ResponsiveContainer>
                   <UITooltipProvider>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:flex xl:flex-col gap-2 max-h-[300px] overflow-y-auto pr-1">
+                    <div className="scrollbar-subtle grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:flex xl:flex-col gap-2 max-h-[min(18.75rem,60dvh)] overflow-y-auto pr-1">
                       {byDepartment.map((d, i) => (
                         <UITooltip key={d.name}>
                           <UITooltipTrigger asChild>
@@ -977,8 +977,8 @@ export default function DashboardTH() {
                 </div>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="overflow-auto max-h-72">
-                  <Table>
+                <div>
+                  <Table containerClassName="max-h-[min(18rem,60dvh)]">
                     <TableHeader>
                       <TableRow>
                         <TableHead className="text-xs">Unidad</TableHead>
@@ -1418,7 +1418,7 @@ export default function DashboardTH() {
                   No hay acciones registradas este mes
                 </div>
               ) : (
-                <div className="space-y-3 pt-1 h-[240px] overflow-y-auto pr-1">
+                <div className="scrollbar-subtle space-y-3 pt-1 h-[min(15rem,60dvh)] overflow-y-auto pr-1">
                   {actionsByStatus.map((s, i) => {
                     const max = actionsByStatus[0]?.total ?? 1;
                     const pct = Math.round((s.total / max) * 100);

@@ -35,6 +35,22 @@ export interface DinardapSenescytSyncResponse {
   resultado?: DinardapSenescytSyncOneResult;
 }
 
+export interface LegacySyncRunRequest {
+  /** Fecha inicial (yyyy-MM-dd); vacía = la ventana configurada. */
+  fromDate?: string;
+  /** Fecha final (yyyy-MM-dd); vacía = hasta lo último que tenga el legado. */
+  toDate?: string;
+  /** true = solo simula aunque el modo esté en ON. */
+  simulateOnly?: boolean;
+}
+
+export interface LegacySyncRunResponse {
+  mode: 'ON' | 'OFF';
+  fromDate: string;
+  toDate?: string | null;
+  text: string;
+}
+
 export interface ScheduledJobInfo {
   key: string;
   name: string;
@@ -74,6 +90,8 @@ export interface ScheduledJobInfo {
 export interface ScheduledJobUpdate {
   cronExpression?: string | null;
   isEnabled: boolean;
+  /** ON escribe / OFF solo informa. Se omite en tareas sin modo. */
+  mode?: "ON" | "OFF" | null;
   observations?: string | null;
   notifyOnFailure: boolean;
   notifyAfterFailures: number;
@@ -213,4 +231,16 @@ export const ScheduledJobsAPI = {
       { method: 'POST' },
     );
   },
+
+  /** Sincroniza las picadas del biométrico legado (rango elegido; con el modo en OFF o simulateOnly solo simula). */
+  runLegacyPunchSync: (body: LegacySyncRunRequest): Promise<ApiResponse<LegacySyncRunResponse>> =>
+    apiFetch<LegacySyncRunResponse>('/api/v1/rh/scheduled-jobs/legacy-sync/punches/run', { method: 'POST', body: JSON.stringify(body) }),
+
+  /** Sincroniza los permisos y vacaciones del legado (rango elegido; con el modo en OFF o simulateOnly solo simula). */
+  runLegacyLeaveSync: (body: LegacySyncRunRequest): Promise<ApiResponse<LegacySyncRunResponse>> =>
+    apiFetch<LegacySyncRunResponse>('/api/v1/rh/scheduled-jobs/legacy-sync/leaves/run', { method: 'POST', body: JSON.stringify(body) }),
+
+  /** Sincroniza los permisos del médico ocupacional (rango elegido; con el modo en OFF o simulateOnly solo simula). */
+  runOccupationalMedicalSync: (body: LegacySyncRunRequest): Promise<ApiResponse<LegacySyncRunResponse>> =>
+    apiFetch<LegacySyncRunResponse>('/api/v1/rh/scheduled-jobs/occupational-medical-sync/run', { method: 'POST', body: JSON.stringify(body) }),
 };

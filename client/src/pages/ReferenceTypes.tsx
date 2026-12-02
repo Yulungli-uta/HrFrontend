@@ -674,7 +674,7 @@ export default function ReferenceTypesPage() {
                     </Button>
                   </div>
                   
-                  <div className="space-y-3 max-h-60 overflow-y-auto">
+                  <div className="scrollbar-subtle space-y-3 max-h-[min(15rem,60dvh)] overflow-y-auto">
                     {batchTypes.map((batchType, index) => (
                       <div key={index} className="flex gap-2 items-start p-3 border rounded-lg">
                         <div className="flex-1 grid gap-2">

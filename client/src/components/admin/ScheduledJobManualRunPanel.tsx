@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { AttendanceCalculationAPI, ScheduledJobsAPI } from "@/lib/api";
 import type { ScheduledJobInfo } from "@/lib/api";
 import { parseApiError } from "@/lib/error-handling";
+import { todayEcuador } from "@/lib/clock";
 
 /** Tareas que se ejecutan a mano con datos adicionales (el resto usa el icono de reproducir del listado). */
 export const MANUAL_FORM_JOBS = new Set([
@@ -28,6 +29,9 @@ export const MANUAL_FORM_JOBS = new Set([
   "DailyContractExpirationJob",
   "DailyStudentEnrollmentSyncJob",
   "DinardapSenescytSyncJob",
+  "LegacyPunchSyncJob",
+  "LegacyLeaveSyncJob",
+  "OccupationalMedicalSyncJob",
 ]);
 
 const WARNING_RANGE_DAYS = 3;
@@ -50,6 +54,8 @@ export default function ScheduledJobManualRunPanel({ job }: { job: ScheduledJobI
   const [previousPeriod, setPreviousPeriod] = useState("");
   // SENESCYT / DINARDAP
   const [personId, setPersonId] = useState("");
+  // Sincronización con el legado (el rango sale de fromDate/toDate)
+  const isLegacy = job.key === "LegacyPunchSyncJob" || job.key === "LegacyLeaveSyncJob" || job.key === "OccupationalMedicalSyncJob";
 
   const rangeDays = useMemo(() => {
     if (!fromDate || !toDate) return 0;
@@ -60,8 +66,22 @@ export default function ScheduledJobManualRunPanel({ job }: { job: ScheduledJobI
   const rangeValid = rangeDays >= 1;
 
   const run = useMutation({
-    mutationFn: async (): Promise<Result> => {
+    mutationFn: async (simulateOnly?: boolean): Promise<Result> => {
       switch (job.key) {
+        case "LegacyPunchSyncJob":
+        case "LegacyLeaveSyncJob":
+        case "OccupationalMedicalSyncJob": {
+          const body = { fromDate: fromDate || undefined, toDate: toDate || undefined, simulateOnly: simulateOnly === true };
+          const res =
+            job.key === "LegacyPunchSyncJob"
+              ? await ScheduledJobsAPI.runLegacyPunchSync(body)
+              : job.key === "LegacyLeaveSyncJob"
+                ? await ScheduledJobsAPI.runLegacyLeaveSync(body)
+                : await ScheduledJobsAPI.runOccupationalMedicalSync(body);
+          return res.status === "success"
+            ? { ok: true, text: res.data.text }
+            : { ok: false, text: res.error?.message ?? "Error al ejecutar la sincronización." };
+        }
         case "DailyAttendanceCalculationJob": {
           const res = await AttendanceCalculationAPI.processAttendanceRange({
             fromDate,
@@ -105,7 +125,7 @@ export default function ScheduledJobManualRunPanel({ job }: { job: ScheduledJobI
     );
   }
 
-  const ask = (title: string, description: string) => setConfirm({ title, description, run: () => run.mutate() });
+  const ask = (title: string, description: string) => setConfirm({ title, description, run: () => run.mutate(undefined) });
 
   return (
     <div className="space-y-4">
@@ -137,6 +157,46 @@ export default function ScheduledJobManualRunPanel({ job }: { job: ScheduledJobI
           >
             Procesar rango
           </Button>
+        </>
+      )}
+
+      {isLegacy && (
+        <>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor="mr-lfrom">Fecha desde</Label>
+              <Input id="mr-lfrom" type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="mr-lto">Fecha hasta</Label>
+              <Input id="mr-lto" type="date" value={toDate} min={fromDate || undefined} max={job.key === "LegacyPunchSyncJob" ? todayEcuador() : undefined} onChange={(e) => setToDate(e.target.value)} />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {job.key === "OccupationalMedicalSyncJob"
+              ? "Si deja las fechas vacías se revisan todas las solicitudes (solo se tocan las que cambiaron)."
+              : "Si deja las fechas vacías se sincroniza solo el día anterior."}{" "}
+            Solo se crean o actualizan los registros que faltan, sin duplicar lo ya cargado. Al terminar se muestra el número de registros creados. «Simular» no guarda nada y le dice cuántos registros crearía; «Ejecutar de verdad» sí los guarda.
+            Aquí usted elige en cada ejecución: el modo guardado de la tarea solo gobierna las ejecuciones automáticas.
+          </p>
+          {fromDate && toDate && fromDate > toDate && <p className="text-xs text-destructive">La fecha desde debe ser menor o igual a la fecha hasta.</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={run.isPending || (!!fromDate && !!toDate && fromDate > toDate)} onClick={() => run.mutate(true)}>
+              Simular
+            </Button>
+            <Button
+              disabled={run.isPending || (!!fromDate && !!toDate && fromDate > toDate)}
+              onClick={() =>
+                setConfirm({
+                  title: "¿Ejecutar de verdad?",
+                  description: `Rango: ${fromDate || toDate ? `${fromDate || "inicio"} a ${toDate || "lo último del legado"}` : "el día anterior"}. Se GUARDAN en la base solo los registros que faltan, sin duplicar. Se ejecuta sobre datos reales; se recomienda simular antes.`,
+                  run: () => run.mutate(false),
+                })
+              }
+            >
+              Ejecutar de verdad
+            </Button>
+          </div>
         </>
       )}
 

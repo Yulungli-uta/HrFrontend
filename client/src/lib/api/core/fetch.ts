@@ -5,7 +5,7 @@
  */
 
 import { authService, tokenService } from '@/features/auth';
-import { API_CONFIG, resolveBaseUrl } from './config';
+import { API_CONFIG, resolveBaseUrl, validatesTokenWithExternalAuth } from './config';
 import { apiLogger } from './logger';
 import { trimDeep } from '@/lib/textNormalize';
 
@@ -325,6 +325,17 @@ async function parseErrorResponse(
   return { status: 'error', error: apiError };
 }
 
+/** Mensaje cuando un servicio con autenticación externa (firma electrónica) rechaza un token que el sistema considera vigente. */
+const EXTERNAL_AUTH_REJECTED_MESSAGE =
+  'El servicio de firma electrónica no aceptó su sesión (usa otro servidor de autenticación). Su sesión en el sistema sigue activa: reintente y, si persiste, contacte a soporte técnico.';
+
+function withExternalAuthMessage(result: ApiResponse<never>): ApiResponse<never> {
+  if (result.status === 'error') {
+    return { ...result, error: { ...result.error, message: EXTERNAL_AUTH_REJECTED_MESSAGE } };
+  }
+  return result;
+}
+
 async function executeRequest(
   url: string,
   headers: Headers,
@@ -429,6 +440,15 @@ export async function apiFetch<T = unknown>(
 
     let response = await executeRequest(url, headers, initWithoutHeaders, controller);
 
+    // Servicio con autenticación externa (firma electrónica): si rechaza un token que NO ha vencido, el problema no es la sesión
+    // del sistema. No se renueva el token ni se cierra la sesión: se informa el error y el usuario sigue en el sistema.
+    const externalAuth = validatesTokenWithExternalAuth(path);
+    if (response.status === 401 && externalAuth && accessToken && !tokenService.isTokenExpired(accessToken)) {
+      clearTimeout(timeoutId);
+      const rejected = await parseErrorResponse(response, method, url, Math.round(nowMs() - started));
+      return withExternalAuthMessage(rejected) as ApiResponse<T>;
+    }
+
     // Si no está autorizado, intentar refresh y reintentar una sola vez
     if (response.status === 401) {
       const newAccessToken = await getFreshAccessToken();
@@ -468,8 +488,9 @@ export async function apiFetch<T = unknown>(
 
     const errorResult = await parseErrorResponse(response, method, url, elapsedMs);
 
-    // Si incluso después del retry sigue siendo 401, cerrar sesión
+    // Si incluso después del retry sigue siendo 401, cerrar sesión (salvo servicios con autenticación externa: solo se informa)
     if (response.status === 401) {
+      if (externalAuth) return withExternalAuthMessage(errorResult) as ApiResponse<T>;
       redirectToLogin();
     }
 

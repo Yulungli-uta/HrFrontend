@@ -97,7 +97,7 @@ export function SearchableSelect({
           )}
 
           {!isLoading && (
-            <CommandGroup className="max-h-64 overflow-auto">
+            <CommandGroup className="scrollbar-subtle max-h-[min(16rem,60dvh)] overflow-auto">
               {items.map((item) => (
                 <CommandItem
                   key={item.value}

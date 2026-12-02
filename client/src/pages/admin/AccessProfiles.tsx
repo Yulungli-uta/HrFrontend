@@ -211,7 +211,7 @@ function ManageProfileRolesDialog({
                 No se encontraron roles que coincidan con "{roleSearch}"
               </p>
             ) : (
-          <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1">
+          <div className="scrollbar-subtle space-y-2 max-h-[min(25rem,60dvh)] overflow-y-auto pr-1">
             {filteredRoles.map((r) => (
               <div key={r.id} className="flex items-center gap-2 py-1">
                 <input
@@ -380,7 +380,7 @@ function AssignProfileToUserDialog({
           </div>
 
           {!selectedUser && userSearch && (
-            <div className="border border-border rounded-md max-h-64 overflow-y-auto">
+            <div className="scrollbar-subtle border border-border rounded-md max-h-[min(16rem,60dvh)] overflow-y-auto">
               {usersLoading ? (
                 <div className="p-4 text-sm text-muted-foreground text-center">Cargando usuarios...</div>
               ) : filteredUsers.length === 0 ? (

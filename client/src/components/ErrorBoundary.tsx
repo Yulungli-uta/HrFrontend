@@ -92,7 +92,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
             {/* Detalles del error (solo en desarrollo) */}
             {import.meta.env.DEV && this.state.error && (
-              <div className="mb-6 bg-muted rounded-lg p-4 overflow-auto max-h-60">
+              <div className="scrollbar-subtle mb-6 bg-muted rounded-lg p-4 overflow-auto max-h-[min(15rem,60dvh)]">
                 <p className="text-sm font-semibold text-foreground mb-2">
                   Detalles del error (solo visible en desarrollo):
                 </p>

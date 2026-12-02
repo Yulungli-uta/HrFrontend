@@ -580,7 +580,7 @@ function VersionHistory({ documentId, service }: { documentId: string | number; 
   }
 
   return (
-    <div className="flex flex-col gap-3 max-h-80 overflow-y-auto">
+    <div className="scrollbar-subtle flex flex-col gap-3 max-h-[min(20rem,60dvh)] overflow-y-auto">
       {versions.map((v, idx) => (
         <div
           key={v.versionId}

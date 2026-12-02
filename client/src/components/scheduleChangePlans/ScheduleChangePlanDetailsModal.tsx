@@ -117,7 +117,7 @@ export function ScheduleChangePlanDetailsModal({
                   <div>Estado del Cruce</div>
                 </div>
 
-                <div className="divide-y max-h-[400px] overflow-y-auto">
+                <div className="scrollbar-subtle divide-y max-h-[min(25rem,60dvh)] overflow-y-auto">
                   {employeeCount === 0 ? (
                     <div className="p-8 text-center text-muted-foreground text-sm">
                       No hay colaboradores en este plan.

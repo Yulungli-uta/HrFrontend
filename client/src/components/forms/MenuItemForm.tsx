@@ -129,7 +129,7 @@ function IconPickerField({
           </div>
 
           {/* Grid */}
-          <div className="grid grid-cols-5 gap-1.5 max-h-64 overflow-y-auto pr-1">
+          <div className="scrollbar-subtle grid grid-cols-5 gap-1.5 max-h-[min(16rem,60dvh)] overflow-y-auto pr-1">
             {filtered.map(({ name, Icon }) => (
               <button
                 key={name}
@@ -298,7 +298,7 @@ function ParentPicker({
           <CommandInput placeholder="Buscar por nombre o ruta…" />
           <CommandEmpty>Sin coincidencias</CommandEmpty>
 
-          <CommandGroup className="max-h-72 overflow-y-auto">
+          <CommandGroup className="scrollbar-subtle max-h-[min(18rem,60dvh)] overflow-y-auto">
             {/* Opción "Sin padre" */}
             <CommandItem
               value="Sin padre raíz"

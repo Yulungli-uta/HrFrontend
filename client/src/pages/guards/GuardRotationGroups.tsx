@@ -534,7 +534,7 @@ function GroupEmployeesPanel({ group }: { group: LocationGroupDetailDto }) {
                 contra el borde en vez de verse completo con scroll (hallazgo real 2026-10-02).
                 Reservamos espacio para el resto del dialogo (header, buscador, boton guardar,
                 seccion "agregar guardias") restando del 90vh que ya limita el DialogContent. */}
-            <div className="max-h-[40vh] overflow-y-auto space-y-2 pr-1">
+            <div className="scrollbar-subtle max-h-[40dvh] overflow-y-auto space-y-2 pr-1">
               {filteredActive.map(e => (
                 <div key={e.groupEmployeeId} className="rounded-md border px-3 py-2">
                   <div className="flex items-center justify-between gap-2">

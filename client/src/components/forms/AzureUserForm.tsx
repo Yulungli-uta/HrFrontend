@@ -308,7 +308,7 @@ export default function AzureUserForm({ mode, user, onSuccess, onCancel }: Props
         <Card>
           <CardContent className="pt-6">
             <div className="text-sm font-semibold">Debug Auth (Form)</div>
-            <div className="mt-2 space-y-2 max-h-[260px] overflow-y-auto">
+            <div className="scrollbar-subtle mt-2 space-y-2 max-h-[min(16.25rem,60dvh)] overflow-y-auto">
               {debugEvents.map((e, idx) => (
                 <div key={idx} className="border rounded p-2">
                   <div className="text-xs text-muted-foreground">

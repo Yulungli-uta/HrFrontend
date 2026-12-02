@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { JOBS_QUERY_KEY } from "@/components/admin/ScheduledJobDetailDialog";
+import { JOBS_QUERY_KEY } from "@/components/admin/scheduledJobsShared";
 import { useToast } from "@/hooks/use-toast";
 import { ScheduledJobsAPI } from "@/lib/api";
 import { formatDateTime } from "@/lib/clock";

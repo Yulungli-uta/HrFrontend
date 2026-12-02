@@ -715,7 +715,7 @@ export default function RoleMenuItemsPage({
                 No se encontraron items que coincidan con “{searchTerm}”
               </p>
             ) : (
-              <div className="space-y-1 max-h-[600px] overflow-y-auto pr-1">
+              <div className="scrollbar-subtle space-y-1 max-h-[min(37.5rem,60dvh)] overflow-y-auto pr-1">
                 {filteredTree.map((n) => renderNode(n))}
               </div>
             )}

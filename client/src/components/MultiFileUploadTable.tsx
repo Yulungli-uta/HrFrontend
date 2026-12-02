@@ -554,7 +554,7 @@ export const ReusableMultipleFileUpload: React.FC<ReusableMultipleFileUploadProp
           {files.length > 0 && (
             <div className="space-y-3">
               <Label>Archivos seleccionados ({files.length})</Label>
-              <div className="max-h-60 overflow-y-auto space-y-2">
+              <div className="scrollbar-subtle max-h-[min(15rem,60dvh)] overflow-y-auto space-y-2">
                 {files.map((fileWithMeta, index) => (
                   <div
                     key={`${fileWithMeta.file.name}-${index}`}

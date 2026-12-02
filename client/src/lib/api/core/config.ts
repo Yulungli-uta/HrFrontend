@@ -65,6 +65,15 @@ export const API_CONFIG: ApiConfigType = {
 // =============================================================================
 
 /**
+ * true si el path va a un servicio que valida el token contra OTRO servidor de autenticación (hoy solo firma electrónica, que
+ * toma las llaves de RepositoryUta). Un 401 de ese servicio no prueba que la sesión del sistema haya expirado: puede ser una
+ * llave desactualizada o un entorno distinto. Por eso nunca debe cerrar la sesión (ver apiFetch).
+ */
+export function validatesTokenWithExternalAuth(path: string): boolean {
+  return path.startsWith('/api/v1/signature');
+}
+
+/**
  * Determina la base URL correcta para un path dado.
  * Principio OCP: agregar nuevos prefijos sin modificar la lógica existente.
  */

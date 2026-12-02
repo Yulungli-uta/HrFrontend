@@ -139,7 +139,7 @@ function ProcessSelector({
         </div>
       )}
 
-      <div className="flex flex-col gap-0.5 max-h-[400px] overflow-y-auto">
+      <div className="scrollbar-subtle flex flex-col gap-0.5 max-h-[min(25rem,60dvh)] overflow-y-auto">
         {filteredProcesses.map((process) => {
           const isExpanded = isSearching || expanded.has(process.processId);
           const hasChildren = process.children && process.children.length > 0;

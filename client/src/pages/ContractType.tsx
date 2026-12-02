@@ -965,7 +965,7 @@ export default function ContractTypesPage() {
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <div className="max-h-60 overflow-y-auto p-3 bg-background rounded-md">
+                      <div className="scrollbar-subtle max-h-[min(15rem,60dvh)] overflow-y-auto p-3 bg-background rounded-md">
                         <pre className="text-sm text-foreground whitespace-pre-wrap">
                           {selectedContractType.contractText.substring(0, 500)}
                           ...

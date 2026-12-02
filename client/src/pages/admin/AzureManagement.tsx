@@ -1075,7 +1075,7 @@ export default function AzureManagement() {
 
               <div className="text-xs text-muted-foreground mb-2">Últimos {debugEvents.length} eventos.</div>
 
-              <div className="space-y-2 max-h-[260px] overflow-auto">
+              <div className="scrollbar-subtle space-y-2 max-h-[min(16.25rem,60dvh)] overflow-auto">
                 {debugEvents.map((e, idx) => (
                   <div key={`${e.at}-${idx}`} className="border rounded-md p-2">
                     <div className="text-muted-foreground">{e.at}</div>
@@ -1095,7 +1095,7 @@ export default function AzureManagement() {
                     <Shield className="h-4 w-4" />
                     Raw payload
                   </summary>
-                  <pre className="mt-2 text-xs whitespace-pre-wrap break-words text-foreground border rounded-md p-2 max-h-[240px] overflow-auto">
+                  <pre className="scrollbar-subtle mt-2 text-xs whitespace-pre-wrap break-words text-foreground border rounded-md p-2 max-h-[min(15rem,60dvh)] overflow-auto">
                     {JSON.stringify(rawPayload, null, 2)}
                   </pre>
                 </details>

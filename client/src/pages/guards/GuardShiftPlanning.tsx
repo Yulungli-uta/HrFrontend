@@ -909,7 +909,7 @@ function GenerateDialog({
                     ))}
                   </div>
 
-                  <div className="space-y-1 text-xs max-h-48 overflow-y-auto border rounded p-2 bg-muted/30">
+                  <div className="scrollbar-subtle space-y-1 text-xs max-h-[min(12rem,60dvh)] overflow-y-auto border rounded p-2 bg-muted/30">
                     <div className="flex items-center justify-between mb-1">
                       <p className="font-semibold text-muted-foreground">
                         Detalle de conflictos {hasActiveFilter && `(${filtered.length} de ${allConflicts.length})`}

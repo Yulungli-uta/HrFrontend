@@ -148,7 +148,7 @@ export function SearchableEntityPicker<TMeta = unknown>({
             />
           </div>
 
-          <div className="max-h-72 overflow-y-auto">
+          <div className="scrollbar-subtle max-h-[min(18rem,60dvh)] overflow-y-auto">
             {filteredOptions.length === 0 ? (
               <div className="p-4 text-sm text-muted-foreground">{emptyMessage}</div>
             ) : (

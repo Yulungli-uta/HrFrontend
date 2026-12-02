@@ -66,7 +66,7 @@ export function PersonPicker({ value, onChange, disabled }: PersonPickerProps) {
         className="h-9"
       />
       {enabled && (
-        <div className="max-h-48 overflow-y-auto rounded-md border">
+        <div className="scrollbar-subtle max-h-[min(12rem,60dvh)] overflow-y-auto rounded-md border">
           {isFetching && results.length === 0 ? (
             <p className="flex items-center gap-2 p-3 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Buscando…

@@ -1407,7 +1407,7 @@ export function ContractDialog(props: {
                       ) : attachments.length === 0 ? (
                         <p className="text-sm text-muted-foreground">Sin archivos adjuntos.</p>
                       ) : (
-                        <div className="space-y-2 max-h-56 overflow-y-auto">
+                        <div className="scrollbar-subtle space-y-2 max-h-[min(14rem,60dvh)] overflow-y-auto">
                           {attachments.map((file: any, idx: number) => {
                             const name = file.originalFileName ?? file.storedFileName ?? `Archivo ${idx + 1}`;
                             const isPdf = name.toLowerCase().endsWith(".pdf");

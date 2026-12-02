@@ -178,35 +178,72 @@
   @media (max-width: 639px) { select { width: 100%; } }
   [class*="grid-cols-"] > * { min-width: 0; }
 
-  /* Scrollbar temática */
+  /* ---------------------------------------------------------------------------------------------------------------------
+     Barras de desplazamiento: UN solo estándar que se adapta solo al dispositivo de cada usuario.
+       - Tamaños en rem: escalan con la Preferencia "tamaño de letra" (87,5 % a 125 %).
+       - Con ratón (pointer: fine) crecen con el ancho de pantalla (clamp): de ~10 px en tablets a ~15 px en monitores grandes.
+       - En pantallas táctiles (pointer: coarse) son finas (6 px): el dedo desplaza sin necesitar la barra y no se pierde espacio.
+     Tres variantes: global (contenido de la página), .scrollbar-prominent (tablas y contenido ancho) y .scrollbar-subtle
+     (menús laterales, listas y áreas secundarias, para que no compitan con la barra de la página).
+     --------------------------------------------------------------------------------------------------------------------- */
+  :root {
+    --scrollbar-size: 0.375rem;
+    --scrollbar-size-prominent: 0.5rem;
+    --scrollbar-size-subtle: 0.375rem;
+  }
+  @media (pointer: fine) {
+    :root {
+      --scrollbar-size: clamp(0.625rem, 0.45rem + 0.3vw, 0.9375rem);
+      --scrollbar-size-prominent: clamp(0.875rem, 0.65rem + 0.3vw, 1.125rem);
+      --scrollbar-size-subtle: clamp(0.375rem, 0.3rem + 0.1vw, 0.5rem);
+    }
+  }
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: var(--scrollbar-size);
+    height: var(--scrollbar-size);
   }
   ::-webkit-scrollbar-track {
     @apply bg-muted;
   }
   ::-webkit-scrollbar-thumb {
-    @apply bg-border rounded-full;
+    background: var(--primary);
+    @apply rounded-full;
+    border: 2px solid var(--muted);
+    min-height: 2rem;
+    min-width: 2rem;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-muted-foreground;
+    background: var(--primary);
+    filter: brightness(1.15);
+  }
+  ::-webkit-scrollbar-corner {
+    background: var(--muted);
+  }
+  /* Alto contraste (Preferencias de usuario): la manija usa el color de texto. */
+  html[data-contrast="high"] ::-webkit-scrollbar-thumb {
+    background: var(--foreground);
+  }
+  /* Firefox no usa ::-webkit-scrollbar: equivalente estándar con los mismos colores. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: auto;
+      scrollbar-color: var(--primary) var(--muted);
+    }
   }
 
-  /* Barras gruesas y de alto contraste para áreas donde el desplazamiento es la tarea principal (vista previa de
-     reportes anchos). La barra global de 6 px casi no se distingue sobre el fondo. */
+  /* Variante gruesa: tablas y áreas donde el desplazamiento es la tarea principal (reportes anchos). */
   .scrollbar-prominent::-webkit-scrollbar {
-    width: 16px;
-    height: 16px;
+    width: var(--scrollbar-size-prominent);
+    height: var(--scrollbar-size-prominent);
   }
   .scrollbar-prominent::-webkit-scrollbar-track {
     background: var(--muted);
-    border-radius: 8px;
+    border-radius: 0.5rem;
     box-shadow: inset 0 0 0 1px var(--border);
   }
   .scrollbar-prominent::-webkit-scrollbar-thumb {
     background: var(--primary);
-    border-radius: 8px;
+    border-radius: 0.5rem;
     border: 3px solid var(--muted);
   }
   .scrollbar-prominent::-webkit-scrollbar-thumb:hover {
@@ -216,11 +253,56 @@
   .scrollbar-prominent::-webkit-scrollbar-corner {
     background: var(--muted);
   }
-  /* Navegadores sin ::-webkit-scrollbar (Firefox): equivalente estándar. */
   @supports not selector(::-webkit-scrollbar) {
     .scrollbar-prominent {
       scrollbar-width: auto;
       scrollbar-color: var(--primary) var(--muted);
+    }
+  }
+
+  /* Variante discreta: menú lateral, listas dentro de tarjetas y áreas secundarias. Se ve, pero no compite con la barra de la página. */
+  .scrollbar-subtle::-webkit-scrollbar {
+    width: var(--scrollbar-size-subtle);
+    height: var(--scrollbar-size-subtle);
+  }
+  .scrollbar-subtle::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-subtle::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border: 0;
+    border-radius: 9999px;
+  }
+  .scrollbar-subtle::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+    filter: none;
+  }
+  /* Auto-ocultar: el menú lateral no muestra su barra en reposo (así en pantalla se ve UNA sola barra, la del contenido); aparece al
+     pasar el cursor o al enfocar el menú con el teclado. En pantallas táctiles el menú es un panel que se desplaza con el dedo. */
+  .scrollbar-autohide::-webkit-scrollbar-thumb {
+    background: transparent;
+  }
+  .scrollbar-autohide:hover::-webkit-scrollbar-thumb,
+  .scrollbar-autohide:focus-within::-webkit-scrollbar-thumb {
+    background: var(--border);
+  }
+  .scrollbar-autohide:hover::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .scrollbar-autohide {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    .scrollbar-autohide:hover,
+    .scrollbar-autohide:focus-within {
+      scrollbar-color: var(--border) transparent;
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .scrollbar-subtle {
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
     }
   }
 }

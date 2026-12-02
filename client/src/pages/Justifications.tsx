@@ -569,7 +569,7 @@ function ListView({
             <p className="text-muted-foreground">No hay justificaciones registradas</p>
           </div>
         ) : (
-          <ScrollArea className="h-[580px]">
+          <ScrollArea className="h-[min(36.25rem,70dvh)]">
             <div className="divide-y">
               {items.map((j) => (
                 <Row key={`j-${j.punchJustId}`} j={j} getTypeLabel={getTypeLabel} onView={onView} onDelete={onDelete} />

@@ -1,9 +1,9 @@
 // src/components/admin/ScheduledJobsCatalogTab.tsx
 // Listado de tareas programadas: estado, horario, próxima/última ejecución. El detalle (configuración, ejecuciones y cambios)
 // se abre con la flecha de la fila; la ejecución manual pide confirmación.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Loader2 } from "lucide-react";
+import { CalendarClock, Loader2, Search } from "lucide-react";
 
 import {
   AlertDialog,
@@ -15,18 +15,31 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { DataPagination } from "@/components/ui/DataPagination";
+import { FilterBar } from "@/components/ui/filter-bar";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { RecordAvatar, RecordCard } from "@/components/ui/RecordCard";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ResponsiveDataView } from "@/components/ui/responsive-data-view";
 import { RowAction } from "@/components/ui/row-action";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MANUAL_FORM_JOBS } from "@/components/admin/ScheduledJobManualRunPanel";
-import ScheduledJobDetailDialog, { JOBS_QUERY_KEY as QUERY_KEY, RUN_STATUS as STATUS } from "@/components/admin/ScheduledJobDetailDialog";
+import ScheduledJobEditDialog from "@/components/admin/ScheduledJobEditDialog";
+import ScheduledJobManualRunDialog from "@/components/admin/ScheduledJobManualRunDialog";
+import ScheduledJobRunsDialog from "@/components/admin/ScheduledJobRunsDialog";
+import { JOBS_QUERY_KEY as QUERY_KEY, RUN_STATUS as STATUS } from "@/components/admin/scheduledJobsShared";
+import { useClientInfiniteSlice } from "@/hooks/pagination/useClientInfiniteSlice";
 import { useToast } from "@/hooks/use-toast";
 import { ScheduledJobsAPI } from "@/lib/api";
 import type { ScheduledJobInfo } from "@/lib/api";
 import { formatDateTime } from "@/lib/clock";
 import { parseApiError } from "@/lib/error-handling";
+
+const ALL = "ALL";
+const DEFAULT_PAGE_SIZE = 10;
 
 function formatDuration(ms?: number | null): string {
   if (ms == null) return "";
@@ -43,15 +56,51 @@ export default function ScheduledJobsCatalogTab() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<ScheduledJobInfo | null>(null);
-  const [detailKey, setDetailKey] = useState<string | null>(null);
-  const [detailTab, setDetailTab] = useState<"config" | "manual">("config");
+  const [editKey, setEditKey] = useState<string | null>(null);
+  const [runsKey, setRunsKey] = useState<string | null>(null);
+  const [manualKey, setManualKey] = useState<string | null>(null);
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: QUERY_KEY,
     queryFn: () => ScheduledJobsAPI.list(),
   });
-  const jobs = data?.status === "success" ? data.data : [];
-  const detailJob = jobs.find((j) => j.key === detailKey) ?? null;
+  const jobs = useMemo(() => (data?.status === "success" ? data.data : []), [data]);
+  const byKey = (key: string | null) => jobs.find((j) => j.key === key) ?? null;
+
+  // Filtros y paginación en memoria (el catálogo es pequeño y ya viene completo).
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState(ALL);
+  const [stateFilter, setStateFilter] = useState(ALL);
+  const [modeFilter, setModeFilter] = useState(ALL);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  const categories = useMemo(() => Array.from(new Set(jobs.map((j) => j.category))).sort(), [jobs]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return jobs.filter((j) => {
+      if (q && !`${j.name} ${j.description} ${j.key}`.toLowerCase().includes(q)) return false;
+      if (category !== ALL && j.category !== category) return false;
+      if (stateFilter === "active" && !j.isEnabled) return false;
+      if (stateFilter === "inactive" && j.isEnabled) return false;
+      if (stateFilter === "failing" && !(j.consecutiveFailures > 0 || j.lastRunStatus === "Failed")) return false;
+      if (modeFilter !== ALL && (j.mode ?? "NONE") !== modeFilter) return false;
+      return true;
+    });
+  }, [jobs, search, category, stateFilter, modeFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const { visibleItems, infinite } = useClientInfiniteSlice(filtered, { page: currentPage, setPage, pageSize });
+  const hasFilters = search.trim() !== "" || category !== ALL || stateFilter !== ALL || modeFilter !== ALL;
+  const clearFilters = () => {
+    setSearch("");
+    setCategory(ALL);
+    setStateFilter(ALL);
+    setModeFilter(ALL);
+    setPage(1);
+  };
 
   const runMutation = useMutation({
     mutationFn: (key: string) => ScheduledJobsAPI.runByKey(key),
@@ -67,16 +116,11 @@ export default function ScheduledJobsCatalogTab() {
     onError: (err) => toast({ title: "No se pudo ejecutar", description: parseApiError(err).message, variant: "destructive" }),
   });
 
-  const openDetail = (key: string, tab: "config" | "manual") => {
-    setDetailTab(tab);
-    setDetailKey(key);
-  };
-
   const actions = (job: ScheduledJobInfo) => (
     <>
       {MANUAL_FORM_JOBS.has(job.key) ? (
-        // Pide datos (rango, período, persona) o confirmaciones propias: se ejecuta desde la pestaña Ejecución manual del detalle.
-        <RowAction action="run" label="Ejecutar (abre el formulario)" onClick={() => openDetail(job.key, "manual")} />
+        // Pide datos (rango, período, persona): se ejecuta desde su propio formulario.
+        <RowAction action="run" label="Ejecutar (abre el formulario)" onClick={() => setManualKey(job.key)} />
       ) : (
         <RowAction
           action="run"
@@ -85,7 +129,8 @@ export default function ScheduledJobsCatalogTab() {
           onClick={() => setPending(job)}
         />
       )}
-      <RowAction action="detail" label={`Abrir detalle de ${job.name}`} onClick={() => openDetail(job.key, "config")} />
+      <RowAction action="edit" label={`Editar ${job.name}`} onClick={() => setEditKey(job.key)} />
+      <RowAction action="history" label={`Ver ejecuciones de ${job.name}`} onClick={() => setRunsKey(job.key)} />
     </>
   );
 
@@ -107,11 +152,62 @@ export default function ScheduledJobsCatalogTab() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          Tareas programadas del sistema. Abra el detalle (flecha) para ver y cambiar su horario, activarlas o inactivarlas, revisar sus ejecuciones y configurar el aviso por correo.
-          Las que están en modo OFF solo informan y no escriben datos.
+          Tareas programadas del sistema. Use los iconos de cada fila: ejecutar, editar (horario, activa/inactiva, aviso por correo y cambios) y ver sus ejecuciones.
+          Las que están en modo Simulación solo informan lo que harían y no guardan datos.
         </p>
         <RowAction action="refresh" onClick={() => refetch()} spinning={isFetching} />
       </div>
+
+      <FilterBar>
+        <div className="space-y-1 sm:min-w-[16rem] sm:flex-1">
+          <Label htmlFor="jobs-search">Buscar</Label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input id="jobs-search" className="pl-8" placeholder="Nombre o descripción de la tarea" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          </div>
+        </div>
+        <div className="space-y-1 sm:min-w-[11rem]">
+          <Label>Categoría</Label>
+          <Select value={category} onValueChange={(v) => { setCategory(v); setPage(1); }}>
+            <SelectTrigger aria-label="Filtrar por categoría"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Todas</SelectItem>
+              {categories.map((c) => (
+                <SelectItem key={c} value={c}>{c}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1 sm:min-w-[11rem]">
+          <Label>Estado</Label>
+          <Select value={stateFilter} onValueChange={(v) => { setStateFilter(v); setPage(1); }}>
+            <SelectTrigger aria-label="Filtrar por estado"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Todos</SelectItem>
+              <SelectItem value="active">Activas</SelectItem>
+              <SelectItem value="inactive">Inactivas</SelectItem>
+              <SelectItem value="failing">Con fallos</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1 sm:min-w-[10rem]">
+          <Label>Modo</Label>
+          <Select value={modeFilter} onValueChange={(v) => { setModeFilter(v); setPage(1); }}>
+            <SelectTrigger aria-label="Filtrar por modo"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Todos</SelectItem>
+              <SelectItem value="ON">Real (guarda datos)</SelectItem>
+              <SelectItem value="OFF">Simulación (no guarda)</SelectItem>
+              <SelectItem value="NONE">Sin modo</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {hasFilters && (
+          <Button variant="ghost" onClick={clearFilters}>
+            Limpiar
+          </Button>
+        )}
+      </FilterBar>
 
       {isLoading ? (
         <div className="flex items-center gap-2 py-6 text-muted-foreground">
@@ -121,9 +217,9 @@ export default function ScheduledJobsCatalogTab() {
         <div className="py-6 text-center text-destructive">No se pudo cargar el listado de tareas.</div>
       ) : (
         <ResponsiveDataView
-          items={jobs}
+          items={visibleItems}
           getKey={(j) => j.key}
-          empty={<p className="py-8 text-center text-muted-foreground">No hay tareas programadas configuradas.</p>}
+          empty={<p className="py-8 text-center text-muted-foreground">{hasFilters ? "No hay tareas con esos filtros." : "No hay tareas programadas configuradas."}</p>}
           renderCard={(job) => (
             <RecordCard
               tone={accentFor(job)}
@@ -131,11 +227,11 @@ export default function ScheduledJobsCatalogTab() {
               leading={<RecordAvatar name={job.name} seed={job.key} icon={CalendarClock} />}
               title={job.name}
               subtitle={`${job.category} · ${job.schedule}`}
-              onClick={() => openDetail(job.key, "config")}
+              onClick={() => setEditKey(job.key)}
               badges={
                 <>
                   <StatusBadge tone={job.isEnabled ? "success" : "neutral"}>{job.isEnabled ? "Activa" : "Inactiva"}</StatusBadge>
-                  {job.mode && <StatusBadge tone={job.mode === "ON" ? "success" : "neutral"}>Modo {job.mode}</StatusBadge>}
+                  {job.mode && <StatusBadge tone={job.mode === "ON" ? "success" : "neutral"}>{job.mode === "ON" ? "Modo real" : "Modo simulación"}</StatusBadge>}
                   {job.consecutiveFailures > 0 && <StatusBadge tone="danger">{job.consecutiveFailures} fallo(s) seguido(s)</StatusBadge>}
                 </>
               }
@@ -154,7 +250,7 @@ export default function ScheduledJobsCatalogTab() {
                   <TableHead>Horario</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead>Modo</TableHead>
-                  <TableHead>Próxima</TableHead>
+                  <TableHead title="Fecha de la siguiente ejecución automática, según el horario. Se cambia editando el horario.">Próxima ejecución</TableHead>
                   <TableHead>Última ejecución</TableHead>
                   <TableHead className="text-right">Acciones</TableHead>
                 </TableRow>
@@ -175,7 +271,7 @@ export default function ScheduledJobsCatalogTab() {
                         {job.consecutiveFailures > 0 && <StatusBadge tone="danger">{job.consecutiveFailures} fallo(s) seguido(s)</StatusBadge>}
                       </div>
                     </TableCell>
-                    <TableCell>{job.mode ? <StatusBadge tone={job.mode === "ON" ? "success" : "neutral"}>{job.mode}</StatusBadge> : "—"}</TableCell>
+                    <TableCell>{job.mode ? <StatusBadge tone={job.mode === "ON" ? "success" : "neutral"}>{job.mode === "ON" ? "Real" : "Simulación"}</StatusBadge> : "—"}</TableCell>
                     <TableCell>{job.nextRunAt ? formatDateTime(job.nextRunAt) : "—"}</TableCell>
                     <TableCell>{lastRun(job)}</TableCell>
                     <TableCell className="whitespace-nowrap text-right">{actions(job)}</TableCell>
@@ -187,7 +283,28 @@ export default function ScheduledJobsCatalogTab() {
         />
       )}
 
-      <ScheduledJobDetailDialog job={detailJob} initialTab={detailTab} onClose={() => setDetailKey(null)} />
+      {!isLoading && filtered.length > 0 && (
+        <DataPagination
+          infinite={infinite}
+          itemLabel="tareas"
+          page={currentPage}
+          totalPages={totalPages}
+          totalCount={filtered.length}
+          pageSize={pageSize}
+          hasPreviousPage={currentPage > 1}
+          hasNextPage={currentPage < totalPages}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+          pageSizeOptions={[5, 10, 20]}
+        />
+      )}
+
+      <ScheduledJobEditDialog job={byKey(editKey)} onClose={() => setEditKey(null)} />
+      <ScheduledJobRunsDialog job={byKey(runsKey)} onClose={() => setRunsKey(null)} />
+      <ScheduledJobManualRunDialog job={byKey(manualKey)} onClose={() => setManualKey(null)} />
 
       <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
         <AlertDialogContent>
@@ -195,7 +312,7 @@ export default function ScheduledJobsCatalogTab() {
             <AlertDialogTitle>¿Ejecutar «{pending?.name}» ahora?</AlertDialogTitle>
             <AlertDialogDescription>
               {pending?.description} Se ejecuta en segundo plano sobre los datos reales y queda registrado.
-              {pending?.mode === "OFF" ? " Está en modo OFF: solo informa y no escribe datos." : ""}
+              {pending?.mode === "OFF" ? " Está en modo Simulación: solo informa lo que haría y no guarda datos." : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -536,7 +536,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onLogout, varian
       )}
 
       {/* ── Navegación con scroll ── */}
-      <nav className="flex-1 min-h-0 overflow-y-auto py-2 px-2 space-y-0.5" aria-label="Menú principal">
+      <nav className="scrollbar-subtle scrollbar-autohide flex-1 min-h-0 overflow-y-auto py-2 px-2 space-y-0.5" aria-label="Menú principal">
         {filteredNavGroups.map(group => {
           const groupKey = group.id.toString();
           const isOpen   = searching || (openNodes[groupKey] ?? group.initiallyOpen ?? false);

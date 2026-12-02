@@ -1086,7 +1086,7 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
                       </div>
                     </div>
 
-                    <div className="max-h-56 overflow-auto space-y-2">
+                    <div className="scrollbar-subtle max-h-[min(14rem,60dvh)] overflow-auto space-y-2">
                       {selected.map((s, i) => (
                         <div
                           key={`${s.file.name}-${s.file.size}-${s.file.lastModified}-${i}`}
@@ -1214,7 +1214,7 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
               ) : items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No hay documentos.</p>
               ) : (
-                <div className="max-h-72 overflow-auto space-y-2">
+                <div className="scrollbar-subtle max-h-[min(18rem,60dvh)] overflow-auto space-y-2">
                   {items.map((it, idx) => {
                     const displayName = it.originalFileName || it.storedFileName;
                     const canShowPreview = canPreview && (isPdfName(displayName) || isImageName(displayName));
@@ -1393,7 +1393,7 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
               ) : historyItems.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-4">Sin historial.</p>
               ) : (
-                <div className="space-y-2 max-h-96 overflow-auto">
+                <div className="scrollbar-subtle space-y-2 max-h-[min(24rem,60dvh)] overflow-auto">
                   {historyItems.map((h) => {
                     const isActive = h.status === 1;
                     return (

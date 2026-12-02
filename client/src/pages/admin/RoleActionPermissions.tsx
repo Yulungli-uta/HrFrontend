@@ -493,7 +493,7 @@ export default function RoleActionPermissionsPage({
                 : "No hay permisos en el catálogo"}
             </p>
           ) : (
-            <div className="space-y-4 max-h-[600px] overflow-y-auto pr-1">
+            <div className="scrollbar-subtle space-y-4 max-h-[min(37.5rem,60dvh)] overflow-y-auto pr-1">
               {Array.from(groupedPermissions.entries()).map(([module, perms]) => (
                 <div key={module} className="border border-border rounded-md p-3">
                   <div className="flex items-center gap-2 mb-2 pb-2 border-b border-border">

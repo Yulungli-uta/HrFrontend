@@ -45,7 +45,7 @@ export function JustificationList({
         </div>
       </CardHeader>
       <CardContent className="p-0">
-        <ScrollArea className="h-[600px]">
+        <ScrollArea className="h-[min(37.5rem,70dvh)]">
           <div className="divide-y divide-border">
             {items.map(j => (
               <Row
