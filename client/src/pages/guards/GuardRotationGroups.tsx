@@ -4,7 +4,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { UnsavedChangesDialog } from '@/components/ui/UnsavedChangesDialog';
 import { useState, useMemo } from 'react';
-import { todayEcuador } from "@/lib/clock";
+import { todayEcuador, addMonths } from "@/lib/clock";
 
 function normalizeText(value: string): string {
   return value.trim().replace(/\s+/g, ' ');
@@ -55,6 +55,8 @@ import type {
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
 const today = todayEcuador();
+// Tope de QA: 'Válido desde' al agregar guardias no puede pasar de 3 meses desde hoy.
+const maxMembershipStart = addMonths(today, 3);
 
 const SEQ_COLORS: Record<string, string> = {
   L: 'bg-muted text-muted-foreground',
@@ -607,10 +609,10 @@ function GroupEmployeesPanel({ group }: { group: LocationGroupDetailDto }) {
             <div className="mt-3 space-y-2">
               <div>
                 <Label className="text-xs">Válido desde *</Label>
-                <Input type="date" className="h-8 text-sm mt-1" value={batchDate} min={today}
+                <Input type="date" className="h-8 text-sm mt-1" value={batchDate} min={today} max={maxMembershipStart}
                   onChange={e => setBatchDate(e.target.value)} />
               </div>
-              <Button size="sm" className="w-full" disabled={assignBatch.isPending || !batchDate} onClick={handleAssign}>
+              <Button size="sm" className="w-full" disabled={assignBatch.isPending || !batchDate || batchDate > maxMembershipStart} onClick={handleAssign}>
                 {assignBatch.isPending
                   ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-2" />Asignando…</>
                   : `Asignar ${pending.length} guardia(s)`}

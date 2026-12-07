@@ -25,6 +25,7 @@ import type {
   CreateManualAvailabilityBlockDto,
 } from '@/types/guards';
 import { addDays, formatDateTime, todayEcuador } from "@/lib/clock";
+import { dateRangeError } from '@/lib/dateRangeValidation';
 
 const SOURCE_LABEL: Record<string, string> = {
   PERMISSION:   'Permiso',
@@ -87,8 +88,14 @@ export default function EmployeeAvailabilityPage() {
     updateFilter(f => ({ ...f, employeeId: id ?? undefined }));
   };
 
+  // "Hasta" no puede ser anterior a "Desde" (bloqueo: el fin debe ser posterior al inicio).
+  const manualRangeError = dateRangeError(manualForm.startDateTime, manualForm.endDateTime, { strict: true, fromLabel: 'Inicio', toLabel: 'Fin' });
+  const syncRangeError = dateRangeError(syncDateRange.startDate, syncDateRange.endDate);
+  const filterRangeError = dateRangeError(filter.startDate, filter.endDate);
+
   const handleManualCreate = () => {
     if (!manualForm.employeeId || !manualForm.sourceTypeId || !manualForm.startDateTime || !manualForm.endDateTime) return;
+    if (manualRangeError) return;
     const dto: CreateManualAvailabilityBlockDto = {
       employeeId: manualForm.employeeId,
       sourceTypeId: manualForm.sourceTypeId,
@@ -107,12 +114,14 @@ export default function EmployeeAvailabilityPage() {
   };
 
   const handleSyncPermissions = () => {
+    if (syncRangeError) return;
     syncPermissions.mutate(syncDateRange, {
       onSuccess: (r) => { if (r.status === 'success') setOpenSync(false); },
     });
   };
 
   const handleSyncVacations = () => {
+    if (syncRangeError) return;
     syncVacations.mutate(syncDateRange, {
       onSuccess: (r) => { if (r.status === 'success') setOpenSync(false); },
     });
@@ -120,7 +129,7 @@ export default function EmployeeAvailabilityPage() {
 
   const isSyncing = syncPermissions.isPending || syncVacations.isPending;
   const canCreateManual = !!manualForm.employeeId && !!manualForm.sourceTypeId &&
-    !!manualForm.startDateTime && !!manualForm.endDateTime;
+    !!manualForm.startDateTime && !!manualForm.endDateTime && !manualRangeError;
 
   const guard = useDirtyCloseGuard(openManual, () => setOpenManual(false));
   const guard2 = useDirtyCloseGuard(openSync, () => setOpenSync(false));
@@ -165,7 +174,8 @@ export default function EmployeeAvailabilityPage() {
             </div>
             <div>
               <Label className="text-xs">Hasta</Label>
-              <Input type="date" value={filter.endDate ?? ''} onChange={e => updateFilter(f => ({ ...f, endDate: e.target.value }))} />
+              <Input type="date" value={filter.endDate ?? ''} min={filter.startDate || undefined} onChange={e => updateFilter(f => ({ ...f, endDate: e.target.value }))} />
+              {filterRangeError && <p className="text-xs text-destructive mt-1">{filterRangeError}</p>}
             </div>
             <div>
               <Label className="text-xs">Fuente</Label>
@@ -312,8 +322,11 @@ export default function EmployeeAvailabilityPage() {
               <Input
                 type="datetime-local"
                 value={manualForm.endDateTime}
+                min={manualForm.startDateTime || undefined}
+                aria-invalid={!!manualRangeError}
                 onChange={e => setManualForm(f => ({ ...f, endDateTime: e.target.value }))}
               />
+              {manualRangeError && <p className="text-xs text-destructive mt-1">{manualRangeError}</p>}
             </div>
             <div>
               <Label>Motivo</Label>
@@ -354,16 +367,17 @@ export default function EmployeeAvailabilityPage() {
               </div>
               <div>
                 <Label>Hasta</Label>
-                <Input type="date" value={syncDateRange.endDate} onChange={e => setSyncDateRange(r => ({ ...r, endDate: e.target.value }))} />
+                <Input type="date" value={syncDateRange.endDate} min={syncDateRange.startDate || undefined} onChange={e => setSyncDateRange(r => ({ ...r, endDate: e.target.value }))} />
               </div>
             </div>
+            {syncRangeError && <p className="text-xs text-destructive mt-1">{syncRangeError}</p>}
           </div>
           <DialogFooter className="flex-col gap-2 sm:flex-row">
             <Button variant="outline" onClick={() => setOpenSync(false)} disabled={isSyncing}>Cancelar</Button>
-            <Button variant="secondary" onClick={handleSyncPermissions} disabled={isSyncing}>
+            <Button variant="secondary" onClick={handleSyncPermissions} disabled={isSyncing || !!syncRangeError}>
               {syncPermissions.isPending ? 'Sincronizando…' : 'Sincronizar permisos'}
             </Button>
-            <Button onClick={handleSyncVacations} disabled={isSyncing}>
+            <Button onClick={handleSyncVacations} disabled={isSyncing || !!syncRangeError}>
               {syncVacations.isPending ? 'Sincronizando…' : 'Sincronizar vacaciones'}
             </Button>
           </DialogFooter>

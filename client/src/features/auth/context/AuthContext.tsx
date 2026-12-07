@@ -21,6 +21,8 @@ import React, {
   useRef,
 } from "react";
 import { authService } from "../services/authService";
+import { SessionConflictError, type ActiveSessionInfo } from "../services/sessionConflict";
+import { SessionConflictDialog } from "../components/SessionConflictDialog";
 import { tokenService } from "../services/tokenService";
 import { UserSession } from "../types/authTypes";
 import {
@@ -274,6 +276,21 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // se usa que ESTA pestaña recupere el foco (focus / visibilitychange) como señal de que el
   // usuario volvió; ver armAzureLoginWatchers.
   const azureLoginSettledRef = useRef(true); // true = no hay login de Azure en curso
+
+  // Sesión única: aviso de confirmación (promesa que se resuelve con la decisión del usuario).
+  const [sessionConflict, setSessionConflict] = useState<ActiveSessionInfo | null>(null);
+  const sessionConflictResolverRef = useRef<((accepted: boolean) => void) | null>(null);
+  const askSessionTakeover = useCallback((info: ActiveSessionInfo) => {
+    return new Promise<boolean>((resolve) => {
+      sessionConflictResolverRef.current = resolve;
+      setSessionConflict(info);
+    });
+  }, []);
+  const resolveSessionTakeover = useCallback((accepted: boolean) => {
+    sessionConflictResolverRef.current?.(accepted);
+    sessionConflictResolverRef.current = null;
+    setSessionConflict(null);
+  }, []);
 
   // ─── Persistencia de detalles del empleado ────────────────────────────────
 
@@ -576,11 +593,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   useEffect(() => {
     if (!lastMessage || lastMessage.eventType !== "ForceLogout") return;
-    logAuth("FORCE LOGOUT VIA WS — sesión revocada por administrador", { msg: lastMessage });
+    logAuth("FORCE LOGOUT VIA WS — sesión revocada", { msg: lastMessage });
 
+    // El servidor envía el motivo (sesión única, revocación por administrador...); sin motivo se
+    // conserva el texto anterior.
+    const reason = typeof lastMessage.reason === "string" ? lastMessage.reason.trim() : "";
     toast({
-      title: "Sesión cerrada por administrador",
-      description: "Su sesión ha sido revocada. Por favor inicie sesión nuevamente.",
+      title: "Sesión cerrada",
+      description: reason
+        ? `${reason}. Por favor inicie sesión nuevamente.`
+        : "Su sesión ha sido revocada por el administrador. Por favor inicie sesión nuevamente.",
       variant: "destructive",
     });
 
@@ -736,7 +758,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           const verifier =
             azureCodeVerifierRef.current ?? loadAzureAttempt()?.codeVerifier ?? null;
           if (!verifier) throw new AzureExchangeError("LOST_STATE");
-          pair = await authService.exchangeAzureDeliveryCode(delivery.deliveryCode, verifier);
+          try {
+            pair = await authService.exchangeAzureDeliveryCode(delivery.deliveryCode, verifier);
+          } catch (e) {
+            if (!(e instanceof SessionConflictError)) throw e;
+            // Sesión única: hay otra sesión viva. Con confirmación se reintenta (el código no se consumió).
+            if (!(await askSessionTakeover(e.info))) {
+              await authService.cancelAzureDelivery(delivery.deliveryCode, verifier);
+              azureCodeVerifierRef.current = null;
+              clearAzureAttempt();
+              finishAzureLoginAttempt(false, describeAzureLoginFailure("CANCELLED"));
+              return;
+            }
+            pair = await authService.exchangeAzureDeliveryCode(delivery.deliveryCode, verifier, true);
+          }
         }
         if (!pair) throw new AzureExchangeError("EXCHANGE_INVALID");
 
@@ -796,7 +831,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         }
       }
     },
-    [finishAzureLoginAttempt, failAzureLogin, setLocation]
+    [finishAzureLoginAttempt, failAzureLogin, setLocation, askSessionTakeover]
   );
   processAzureDeliveryRef.current = processAzureDelivery;
 
@@ -1141,7 +1176,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     logAuth("login() called", { email });
     try {
       setIsLoading(true);
-      const tokens = await authService.loginLocal({ email, password });
+      let tokens;
+      try {
+        tokens = await authService.loginLocal({ email, password });
+      } catch (e) {
+        if (!(e instanceof SessionConflictError)) throw e;
+        // Sesión única: pedir confirmación y reintentar cerrando la otra sesión.
+        if (!(await askSessionTakeover(e.info))) return false;
+        tokens = await authService.loginLocal({ email, password }, true);
+      }
       const userInfo = await authService.getCurrentUser(tokens.accessToken);
       tokenService.setTokens(tokens);
       // La sesión se guarda recién en doLoginState, cuando los permisos ya se cargaron: guardarla antes dejaba
@@ -1238,6 +1281,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // ─── Render ───────────────────────────────────────────────────────────────
 
   return (
+    <>
     <AuthContext.Provider
       value={{
         isAuthenticated,
@@ -1255,6 +1299,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     >
       {children}
     </AuthContext.Provider>
+    <SessionConflictDialog
+      info={sessionConflict}
+      onConfirm={() => resolveSessionTakeover(true)}
+      onCancel={() => resolveSessionTakeover(false)}
+    />
+    </>
   );
 };
 

@@ -412,7 +412,7 @@ export function ManualShiftAssignDialog({ open, onClose, preselectedDate }: Prop
           )}
 
           {/* Ciclo de vida del estado */}
-          <details className="group rounded-md border border-primary/30 bg-primary/10 p-3">
+          {/* <details className="group rounded-md border border-primary/30 bg-primary/10 p-3">
             <summary className="cursor-pointer select-none text-xs font-semibold text-primary flex items-center gap-1.5">
               <Info className="h-3.5 w-3.5 shrink-0" />
               Ciclo de vida del turno asignado
@@ -432,7 +432,7 @@ export function ManualShiftAssignDialog({ open, onClose, preselectedDate }: Prop
                 <span>Al cierre del día el job cruza con las picadas: <strong>COMPLETED</strong> si asistió, <strong>COVERED_BY_LEAVE</strong> si el turno coincide con vacación, permiso o licencia médica, <strong>ABSENT</strong> si no hubo registro.</span>
               </li>
             </ol>
-          </details>
+          </details> */}
         </div>
 
         <DialogFooter>

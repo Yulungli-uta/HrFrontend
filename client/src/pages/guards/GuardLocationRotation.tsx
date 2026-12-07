@@ -26,6 +26,7 @@ import type {
   GuardLocationCoverageResponseDto, GuardLocationCoveragePersonDto,
 } from '@/types/guards';
 import { todayEcuador } from "@/lib/clock";
+import { dateRangeError } from '@/lib/dateRangeValidation';
 
 // ─── Period form dialog ────────────────────────────────────────────────────────
 
@@ -60,9 +61,10 @@ function PeriodFormDialog({
   const f = <K extends keyof PeriodForm>(k: K, v: PeriodForm[K]) => { guard.touch(); setForm(p => ({ ...p, [k]: v })); };
   const guard = useDirtyCloseGuard(open, onClose);
   const isSaving = createPeriod.isPending || updatePeriod.isPending;
+  const rangeError = dateRangeError(form.startDate, form.endDate, { fromLabel: 'Inicio', toLabel: 'Fin' });
 
   const handleSave = () => {
-    if (!form.name.trim() || !form.startDate || !form.endDate) return;
+    if (!form.name.trim() || !form.startDate || !form.endDate || rangeError) return;
     if (editTarget) {
       const dto: UpdateGuardLocationRotationPeriodDto = {
         name: form.name.trim(), startDate: form.startDate, endDate: form.endDate,
@@ -100,6 +102,7 @@ function PeriodFormDialog({
               <Input type="date" value={form.endDate} min={form.startDate} onChange={e => f('endDate', e.target.value)} />
             </div>
           </div>
+          {rangeError && <p className="text-xs text-destructive">{rangeError}</p>}
           <div>
             <Label>Notas</Label>
             <Input value={form.notes} onChange={e => f('notes', e.target.value)} placeholder="Observaciones opcionales" />
@@ -113,7 +116,7 @@ function PeriodFormDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isSaving}>Cancelar</Button>
-          <Button onClick={handleSave} disabled={isSaving || !form.name.trim() || !form.startDate || !form.endDate}>
+          <Button onClick={handleSave} disabled={isSaving || !form.name.trim() || !form.startDate || !form.endDate || !!rangeError}>
             {isSaving ? 'Guardando…' : editTarget ? 'Guardar' : 'Crear'}
           </Button>
         </DialogFooter>
@@ -139,7 +142,6 @@ function AssignmentFormDialog({
 
   const [form, setForm] = useState({
     groupId: '' as number | '',
-    employeeId: '' as number | '',
     locationId: '' as number | '',
     isFixedLocation: false,
     isFixedSchedule: false,
@@ -149,11 +151,11 @@ function AssignmentFormDialog({
   const f = <K extends keyof typeof form>(k: K, v: typeof form[K]) => { guard.touch(); setForm(p => ({ ...p, [k]: v })); };
 
   const handleSave = () => {
-    if (!form.locationId) return;
+    if (!form.locationId || form.groupId === '') return;
     const dto: CreateGuardLocationRotationAssignmentDto = {
       locationRotationPeriodId: periodId,
       locationId: Number(form.locationId),
-      groupId: form.groupId !== '' ? Number(form.groupId) : undefined,
+      groupId: Number(form.groupId),
       isFixedLocation: form.isFixedLocation,
       isFixedSchedule: form.isFixedSchedule,
       notes: form.notes || undefined,
@@ -165,16 +167,16 @@ function AssignmentFormDialog({
     <>
     <Dialog open={open} onOpenChange={v => !v && guard.requestClose()}>
       <DialogContent className="sm:max-w-sm max-h-[90vh] overflow-y-auto" aria-describedby={undefined}>
-        <DialogHeader><DialogTitle>Nueva asignación</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Asignar ubicación a un grupo</DialogTitle></DialogHeader>
         <div className="space-y-3 py-1">
           <div>
-            <Label>Grupo (opcional)</Label>
+            <Label>Grupo *</Label>
             <select
               className="w-full h-9 border rounded-md px-3 text-sm bg-card mt-1"
               value={form.groupId}
               onChange={e => f('groupId', e.target.value !== '' ? Number(e.target.value) : '')}
             >
-              <option value="">Sin grupo</option>
+              <option value="">Seleccionar grupo…</option>
               {groups.map(g => <option key={g.groupId} value={g.groupId}>{g.name}</option>)}
             </select>
           </div>
@@ -199,7 +201,7 @@ function AssignmentFormDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={createAssignment.isPending}>Cancelar</Button>
-          <Button onClick={handleSave} disabled={createAssignment.isPending || !form.locationId}>
+          <Button onClick={handleSave} disabled={createAssignment.isPending || !form.locationId || form.groupId === ''}>
             {createAssignment.isPending ? 'Guardando…' : 'Crear'}
           </Button>
         </DialogFooter>
@@ -378,7 +380,7 @@ function PeriodDetailView({
         <Badge variant={period.isActive ? 'default' : 'secondary'}>{period.isActive ? 'Activo' : 'Inactivo'}</Badge>
         <div className="ml-auto">
           <Button size="sm" onClick={() => setShowCreate(true)}>
-            <Plus className="h-4 w-4 mr-1" />Nueva asignación
+            <Plus className="h-4 w-4 mr-1" />Asignar ubicación a grupo
           </Button>
         </div>
       </div>
@@ -532,6 +534,7 @@ export default function GuardLocationRotationPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const filterRangeError = dateRangeError(fromDate, toDate);
   const hasFilters = search !== '' || statusFilter !== 'all' || fromDate !== '' || toDate !== '';
   const term = search.trim().toLowerCase();
   // Un período entra si su rango toca el rango pedido (se cruzan), no solo si está contenido.
@@ -549,7 +552,7 @@ export default function GuardLocationRotationPage() {
       <div className="p-4 sm:p-6 space-y-5">
         <div className="flex items-center gap-3">
           <MapPin className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-bold">Asignación de Ubicaciones</h1>
+          <h1 className="text-2xl font-bold">Periodos y Asignación de Ubicaciones</h1>
         </div>
         <PeriodDetailView period={selected} onBack={() => setSelected(null)} />
       </div>
@@ -561,7 +564,7 @@ export default function GuardLocationRotationPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
           <MapPin className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-bold">Asignación de Ubicaciones</h1>
+          <h1 className="text-2xl font-bold">Periodos y Asignación de Ubicaciones</h1>
         </div>
         <Button size="sm" onClick={() => setPeriodForm({ open: true, edit: null })}>
           <Plus className="h-4 w-4 mr-1" />Nuevo periodo
@@ -593,6 +596,7 @@ export default function GuardLocationRotationPage() {
         <div>
           <Label htmlFor="period-to">Hasta</Label>
           <Input id="period-to" type="date" value={toDate} min={fromDate || undefined} onChange={e => setToDate(e.target.value)} />
+          {filterRangeError && <p className="text-xs text-destructive mt-1">{filterRangeError}</p>}
         </div>
         {hasFilters && (
           <Button variant="outline" size="sm" onClick={() => { setSearch(''); setStatusFilter('all'); setFromDate(''); setToDate(''); }}>

@@ -37,6 +37,7 @@ export interface GuardServiceLocationTreeDto {
   isAssignable: boolean;
   requiresCoverage: boolean;
   isActive: boolean;
+  description?: string | null;
   children: GuardServiceLocationTreeDto[];
 }
 
@@ -635,6 +636,8 @@ export interface ScheduleBoardCellEmployeeDto {
   groupId?: number | null;
   groupName?: string | null;
   groupColorCode?: string | null;
+  /** Estado del turno de este guardia (PLANNED, COMPLETED, ABSENT, ...). */
+  status?: string | null;
 }
 
 export interface ScheduleBoardCellDto {

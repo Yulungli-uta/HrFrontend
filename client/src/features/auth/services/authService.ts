@@ -5,6 +5,7 @@ import { tokenService } from "./tokenService";
 import { getBrowserId, getDeviceInfo } from "@/utils/browserId";
 import { logger } from "@/lib/logger";
 import { AzureExchangeError, failureCodeFromHttpStatus } from "./azureLoginMessages";
+import { toSessionConflict } from "./sessionConflict";
 
 const AUTH_API_BASE_URL =
   import.meta.env.VITE_AUTH_API_BASE_URL || "http://localhost:5010";
@@ -93,7 +94,7 @@ export const authService = {
   /** -----------------------------------------
    * LOGIN LOCAL
    * -------------------------------------- */
-  async loginLocal(credentials: LoginRequest): Promise<TokenPair> {
+  async loginLocal(credentials: LoginRequest, confirmTakeover = false): Promise<TokenPair> {
     logger.auth.debug("loginLocal initiated", credentials.email);
 
     const res = await authFetch<{
@@ -103,10 +104,12 @@ export const authService = {
     }>("/api/auth/login", {
       method: "POST",
       headers: { "X-Device-Info": getDeviceInfo() },
-      body: JSON.stringify({ ...credentials, browserId: getBrowserId() }),
+      body: JSON.stringify({ ...credentials, browserId: getBrowserId(), ...(confirmTakeover ? { confirmTakeover: true } : {}) }),
     });
 
     if (res.status === "error") {
+      const conflict = toSessionConflict(res.error);
+      if (conflict) throw conflict;
       logger.auth.error("loginLocal failed", res.error.code);
       throw new Error(res.error.message ?? "Credenciales inválidas");
     }
@@ -278,7 +281,8 @@ export const authService = {
    */
   async exchangeAzureDeliveryCode(
     deliveryCode: string,
-    codeVerifier: string
+    codeVerifier: string,
+    confirmTakeover = false
   ): Promise<TokenPair> {
     logger.auth.debug("exchangeAzureDeliveryCode initiated");
 
@@ -286,11 +290,13 @@ export const authService = {
       "/api/auth/azure/exchange",
       {
         method: "POST",
-        body: JSON.stringify({ deliveryCode, codeVerifier }),
+        body: JSON.stringify({ deliveryCode, codeVerifier, ...(confirmTakeover ? { confirmTakeover: true } : {}) }),
       }
     );
 
     if (res.status === "error") {
+      const conflict = toSessionConflict(res.error);
+      if (conflict) throw conflict;
       logger.auth.error("exchangeAzureDeliveryCode failed", res.error.code);
       throw new AzureExchangeError(
         failureCodeFromHttpStatus(Number(res.error.code)),
@@ -304,6 +310,14 @@ export const authService = {
     }
 
     throw new Error("Estructura de respuesta inválida");
+  },
+
+  /** Descarta la sesión recién emitida cuando el usuario cancela el aviso de sesión única. Nunca lanza. */
+  async cancelAzureDelivery(deliveryCode: string, codeVerifier: string): Promise<void> {
+    await authFetch("/api/auth/azure/exchange", {
+      method: "POST",
+      body: JSON.stringify({ deliveryCode, codeVerifier, cancel: true }),
+    });
   },
 
   /** -----------------------------------------

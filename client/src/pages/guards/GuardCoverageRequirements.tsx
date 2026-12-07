@@ -25,6 +25,11 @@ import type {
   UpdateCoverageRequirementDto,
 } from '@/types/guards';
 import { todayEcuador } from "@/lib/clock";
+import { dateRangeError } from '@/lib/dateRangeValidation';
+
+// Rango permitido por el backend (GuardShiftCoverageRequirementService.ValidateRequiredGuards).
+const MIN_REQUIRED_GUARDS = 1;
+const MAX_REQUIRED_GUARDS = 50;
 
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
@@ -87,7 +92,7 @@ export default function GuardCoverageRequirementsPage() {
   };
 
   const handleSubmit = () => {
-    if (!form.locationId || !form.scheduleId) return;
+    if (!form.locationId || !form.scheduleId || requiredGuardsInvalid || rangeError) return;
     if (mode === 'create') {
       const dto: CreateCoverageRequirementDto = {
         locationId: form.locationId,
@@ -113,6 +118,10 @@ export default function GuardCoverageRequirementsPage() {
   };
 
   const isSaving = create.isPending || update.isPending;
+  // Mismo rango que valida el backend (1 a 50): sin negativos, sin cero, sin decimales.
+  const rangeError = dateRangeError(form.validFrom, form.validTo, { fromLabel: 'Válido desde', toLabel: 'Válido hasta' });
+  const requiredGuardsInvalid = !Number.isInteger(form.requiredGuards)
+    || form.requiredGuards < MIN_REQUIRED_GUARDS || form.requiredGuards > MAX_REQUIRED_GUARDS;
 
   return (
     <div className="p-6 space-y-5">
@@ -259,10 +268,16 @@ export default function GuardCoverageRequirementsPage() {
             <div>
               <Label>Guardias requeridos</Label>
               <Input
-                type="number" min={1}
+                type="number" min={MIN_REQUIRED_GUARDS} max={MAX_REQUIRED_GUARDS} step={1}
                 value={form.requiredGuards}
+                aria-invalid={requiredGuardsInvalid}
                 onChange={e => setFormTouched(f => ({ ...f, requiredGuards: Number(e.target.value) }))}
               />
+              {requiredGuardsInvalid && (
+                <p className="text-xs text-destructive mt-1">
+                  Debe ser un número entero entre {MIN_REQUIRED_GUARDS} y {MAX_REQUIRED_GUARDS}.
+                </p>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -274,6 +289,7 @@ export default function GuardCoverageRequirementsPage() {
                 <Input type="date" min={form.validFrom} value={form.validTo} onChange={e => setFormTouched(f => ({ ...f, validTo: e.target.value }))} />
               </div>
             </div>
+            {rangeError && <p className="text-xs text-destructive">{rangeError}</p>}
             {mode === 'edit' && (
               <div className="flex items-center justify-between">
                 <Label>Activo</Label>
@@ -289,7 +305,7 @@ export default function GuardCoverageRequirementsPage() {
             <Button variant="outline" onClick={() => setOpen(false)} disabled={isSaving}>Cancelar</Button>
             <Button
               onClick={handleSubmit}
-              disabled={isSaving || !form.locationId || !form.scheduleId}
+              disabled={isSaving || !form.locationId || !form.scheduleId || requiredGuardsInvalid || !!rangeError}
             >
               {isSaving ? 'Guardando…' : 'Guardar'}
             </Button>

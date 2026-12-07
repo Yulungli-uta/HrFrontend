@@ -131,7 +131,7 @@ export function GroupLocationAssignmentDialog({ open, group, onClose }: Props) {
         {!activePeriod ? (
           <p className="text-sm text-muted-foreground">
             No hay un periodo de rotación de ubicaciones activo que cubra la fecha de hoy.
-            Crea o ajusta uno primero en <strong>Asignación de Ubicaciones</strong>.
+            Crea o ajusta uno primero en <strong>Periodos y Asignación de Ubicaciones</strong>.
           </p>
         ) : (
           <>

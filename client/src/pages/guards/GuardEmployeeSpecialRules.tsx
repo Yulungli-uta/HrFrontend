@@ -22,6 +22,7 @@ import type {
   UpdateGuardEmployeeSpecialRuleDto,
 } from '@/types/guards';
 import { todayEcuador } from "@/lib/clock";
+import { dateRangeError } from '@/lib/dateRangeValidation';
 
 // ─── Rule form dialog ──────────────────────────────────────────────────────────
 
@@ -96,9 +97,10 @@ function RuleFormDialog({
   const guard = useDirtyCloseGuard(open, onClose);
   const f = <K extends keyof RuleForm>(k: K, v: RuleForm[K]) => { guard.touch(); setForm(p => ({ ...p, [k]: v })); };
   const isSaving = create.isPending || update.isPending;
+  const rangeError = dateRangeError(form.validFrom, form.validTo, { fromLabel: 'Válido desde', toLabel: 'Válido hasta' });
 
   const handleSave = () => {
-    if (!form.validFrom) return;
+    if (!form.validFrom || rangeError) return;
     if (editTarget) {
       const dto: UpdateGuardEmployeeSpecialRuleDto = {
         fixedLocationId: form.fixedLocationId !== '' ? Number(form.fixedLocationId) : undefined,
@@ -224,6 +226,7 @@ function RuleFormDialog({
               <Input type="date" value={form.validTo} min={form.validFrom} onChange={e => f('validTo', e.target.value)} />
             </div>
           </div>
+          {rangeError && <p className="text-xs text-destructive">{rangeError}</p>}
 
           <div className="flex items-center gap-2">
             <Switch checked={form.requiresApproval} onCheckedChange={v => f('requiresApproval', v)} />
@@ -239,7 +242,7 @@ function RuleFormDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isSaving}>Cancelar</Button>
-          <Button onClick={handleSave} disabled={isSaving || (!editTarget && form.employeeId === '') || !form.validFrom}>
+          <Button onClick={handleSave} disabled={isSaving || (!editTarget && form.employeeId === '') || !form.validFrom || !!rangeError}>
             {isSaving ? 'Guardando…' : editTarget ? 'Guardar' : 'Crear'}
           </Button>
         </DialogFooter>

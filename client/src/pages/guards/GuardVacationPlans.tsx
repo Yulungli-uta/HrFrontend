@@ -32,6 +32,7 @@ import type {
 } from '@/types/guards';
 import type { UsePagedResult } from '@/hooks/pagination/usePaged';
 import { formatDate, todayEcuador } from "@/lib/clock";
+import { dateRangeError } from '@/lib/dateRangeValidation';
 
 // ─── Buscador por cédula/nombre (server-side, vía usePaged.setSearch) ─────────
 
@@ -139,7 +140,7 @@ function PlanFormDialog({ open, onClose, plan }: { open: boolean; onClose: () =>
 
   const handleSave = () => {
     if (form.employeeId === '' || !form.plannedStartDate || !form.plannedEndDate) return;
-    if (form.plannedStartDate < today) return;
+    if (form.plannedStartDate < today || rangeError) return;
     if (isEditing && plan) {
       const dto: UpdateGuardVacationPlanDto = {
         plannedStartDate: form.plannedStartDate,
@@ -162,8 +163,9 @@ function PlanFormDialog({ open, onClose, plan }: { open: boolean; onClose: () =>
   // Un plan que ya inició no se edita (igual que en el backend): los ajustes van por solicitud de cambio de fechas.
   const alreadyStarted = isEditing && !!plan && plan.plannedStartDate < today;
   const startDateInvalid = !alreadyStarted && !!form.plannedStartDate && form.plannedStartDate < today;
+  const rangeError = dateRangeError(form.plannedStartDate, form.plannedEndDate, { fromLabel: 'Inicio planificado', toLabel: 'Fin planificado' });
   const canSave = !isPending && form.employeeId !== '' && !!form.plannedStartDate &&
-    !!form.plannedEndDate && !startDateInvalid && !alreadyStarted;
+    !!form.plannedEndDate && !startDateInvalid && !alreadyStarted && !rangeError;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -200,6 +202,7 @@ function PlanFormDialog({ open, onClose, plan }: { open: boolean; onClose: () =>
               <Label>Fin planificado *</Label>
               <Input type="date" value={form.plannedEndDate} min={form.plannedStartDate || today}
                 onChange={e => f('plannedEndDate', e.target.value)} />
+              {rangeError && <p className="text-xs text-destructive mt-1">{rangeError}</p>}
             </div>
           </div>
           <div>

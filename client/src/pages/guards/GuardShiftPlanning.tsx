@@ -36,6 +36,7 @@ import type {
   GeneratePreviewResponseDto,
 } from '@/types/guards';
 import { addDays, formatDate, sundayOnOrBefore, todayEcuador } from "@/lib/clock";
+import { dateRangeError } from '@/lib/dateRangeValidation';
 
 // ─── Constantes de colores y etiquetas ───────────────────────────────────────
 
@@ -279,18 +280,19 @@ function BoardCells({
                 )}
                 {cell.employees.map(emp => {
                   const meta = emp.groupId != null ? groupMeta.get(emp.groupId) : null;
+                  const empStatus = emp.status ?? cell.status;
                   return (
                     <button
                       key={emp.planningId}
                       onClick={() => onCellClick(emp.planningId)}
                       className={`w-full text-left px-1.5 py-0.5 rounded border text-xs font-medium truncate transition-opacity hover:opacity-75 ${emp.isReplacement ? 'ring-1 ring-cat-3/50' : emp.isReassigned ? 'ring-1 ring-primary/50' : ''}`}
                       style={meta ? hexToGroupStyle(meta.hex) : { backgroundColor: 'var(--muted)', color: 'var(--foreground)', borderColor: 'var(--border)' }}
-                      title={`${emp.fullName}${emp.groupName ? ` — ${emp.groupName}` : ''} · ${STATUS_LABEL[cell.status] ?? cell.status}`}
+                      title={`${emp.fullName}${emp.groupName ? ` — ${emp.groupName}` : ''} · ${STATUS_LABEL[empStatus] ?? empStatus}`}
                     >
                       {emp.isReplacement && <span className="font-bold mr-0.5 text-cat-3">R</span>}
                       {emp.isReassigned && <span className="font-bold mr-0.5 text-primary">M</span>}
                       {displayGuardName(emp.fullName, emp.shortName, 16)}
-                      {cell.status === 'ABSENT' && ' - Ausente'}
+                      {empStatus === 'ABSENT' && ' - Ausente'}
                     </button>
                   );
                 })}
@@ -984,7 +986,7 @@ function GenerateDialog({
           <AlertDialogFooter>
             <AlertDialogCancel>Cerrar</AlertDialogCancel>
             <AlertDialogAction onClick={() => { setBlockMessage(null); handleClose(); navigate('/guards/location-rotation'); }}>
-              Ir a Asignación de Ubicaciones
+              Ir a Periodos y Asignación de Ubicaciones
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1019,7 +1021,8 @@ function CancelRangeDialog({
     onClose();
   });
 
-  const isInvalid = groupId === '' || !startDate || !endDate || endDate < startDate;
+  const cancelRangeError = dateRangeError(startDate, endDate);
+  const isInvalid = groupId === '' || !startDate || !endDate || !!cancelRangeError;
   const isAllGroups = groupId === 'ALL';
 
   const handleClose = () => {
@@ -1070,9 +1073,10 @@ function CancelRangeDialog({
             </div>
             <div>
               <Label className="text-xs">Hasta *</Label>
-              <Input type="date" className="mt-1" value={endDate} onChange={e => setEndDate(e.target.value)} />
+              <Input type="date" className="mt-1" value={endDate} min={startDate || undefined} onChange={e => setEndDate(e.target.value)} />
             </div>
           </div>
+          {cancelRangeError && <p className="text-xs text-destructive">{cancelRangeError}</p>}
           <div>
             <Label className="text-xs">Motivo (opcional)</Label>
             <Input className="mt-1" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Ej: cambio de cobertura" />
@@ -1448,6 +1452,9 @@ export default function GuardShiftPlanningPage() {
                       setBoardFilter(f => ({ ...f, status: defaultStatusForRange(newEnd) }));
                     }}
                   />
+                  {dateRangeError(guardDateRange.startDate, guardDateRange.endDate) && (
+                    <p className="text-xs text-destructive mt-1">{dateRangeError(guardDateRange.startDate, guardDateRange.endDate)}</p>
+                  )}
                 </div>
               </div>
             </CardHeader>

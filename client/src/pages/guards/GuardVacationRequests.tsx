@@ -22,6 +22,7 @@ import type {
   CreateAccumulateRequestDto,
 } from '@/types/guards';
 import { formatDate, todayEcuador } from "@/lib/clock";
+import { dateRangeError } from '@/lib/dateRangeValidation';
 
 // ─── Constantes ────────────────────────────────────────────────────────────────
 
@@ -75,7 +76,7 @@ function ChangeDatesDialog({
   };
 
   const handleSave = () => {
-    if (!plan || !form.reason.trim()) return;
+    if (!plan || !form.reason.trim() || rangeError) return;
     const dto: CreateChangeDatesRequestDto = {
       employeeId,
       guardVacationPlanId: plan.guardVacationPlanId,
@@ -89,7 +90,8 @@ function ChangeDatesDialog({
     createChangeDates.mutate(dto);
   };
 
-  const canSave = !createChangeDates.isPending && !!form.reason.trim();
+  const rangeError = dateRangeError(form.requestedStartDate, form.requestedEndDate, { fromLabel: 'Nueva fecha inicio', toLabel: 'Nueva fecha fin' });
+  const canSave = !createChangeDates.isPending && !!form.reason.trim() && !rangeError;
 
   return (
     <>
@@ -122,6 +124,7 @@ function ChangeDatesDialog({
                 onChange={e => f('requestedEndDate', e.target.value)} />
             </div>
           </div>
+          {rangeError && <p className="text-xs text-destructive">{rangeError}</p>}
           <div>
             <Label className="text-xs">Motivo *</Label>
             <Input className="mt-1" value={form.reason} onChange={e => f('reason', e.target.value)}

@@ -13,6 +13,9 @@ export interface WebSocketMessage {
 
   browserId?: string; // 🔥 requerido por AuthContext v6
 
+  /** ForceLogout: motivo del cierre (p. ej. "Se inició sesión en otro dispositivo"). */
+  reason?: string;
+
   context?: {
     initiatingApplication?: string;
     loginSource?: string;

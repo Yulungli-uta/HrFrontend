@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { RowAction } from "@/components/ui/row-action";
 import { MapPin, Plus, ChevronRight, ChevronDown, Pencil, Search } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -44,12 +44,15 @@ const DEFAULT_FORM: LocationFormState = {
   isActive: true,
 };
 
-// Conserva el subárbol completo del nodo que matchea directamente; si solo matchea un
-// descendiente, muestra la rama filtrada hasta ese descendiente.
+// Con texto de búsqueda muestra solo los nodos que coinciden (nombre o código) y el camino de
+// ancestros hasta ellos; los hijos que no coinciden no se muestran. Sin texto, el filtro de estado
+// conserva el subárbol completo del nodo (comportamiento original). `matched` recoge los ids que
+// coinciden con la búsqueda para resaltarlos.
 function filterLocationTree(
   nodes: GuardServiceLocationTreeDto[],
   term: string,
-  statusFilter: 'all' | 'active' | 'inactive'
+  statusFilter: 'all' | 'active' | 'inactive',
+  matched: Set<number> = new Set()
 ): GuardServiceLocationTreeDto[] {
   const matchesStatus = (isActive: boolean) => statusFilter === 'all' || (statusFilter === 'active') === isActive;
   const t = term.trim().toLowerCase();
@@ -58,12 +61,13 @@ function filterLocationTree(
 
   return nodes.reduce<GuardServiceLocationTreeDto[]>((acc, n) => {
     const selfMatches = matchesStatus(n.isActive) && nameMatches(n);
-    if (selfMatches) {
+    if (selfMatches && !t) {
       acc.push(n);
       return acc;
     }
-    const filteredChildren = filterLocationTree(n.children, term, statusFilter);
-    if (filteredChildren.length > 0) acc.push({ ...n, children: filteredChildren });
+    const filteredChildren = filterLocationTree(n.children, term, statusFilter, matched);
+    if (selfMatches) matched.add(n.locationId);
+    if (selfMatches || filteredChildren.length > 0) acc.push({ ...n, children: filteredChildren });
     return acc;
   }, []);
 }
@@ -72,10 +76,12 @@ function LocationTreeNode({
   node,
   depth = 0,
   onEdit,
+  matchedIds,
 }: {
   node: GuardServiceLocationTreeDto;
   depth?: number;
   onEdit: (node: GuardServiceLocationTreeDto) => void;
+  matchedIds?: Set<number>;
 }) {
   const [expanded, setExpanded] = useState(true);
   const hasChildren = node.children.length > 0;
@@ -96,7 +102,12 @@ function LocationTreeNode({
           }
         </button>
         <MapPin className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-        <span className="text-sm font-medium flex-1 min-w-0 break-words">{node.locationName}</span>
+        <div className="flex-1 min-w-0">
+          <span className={matchedIds?.has(node.locationId) ? 'text-sm font-semibold break-words rounded bg-primary/10 px-1' : 'text-sm font-medium break-words'}>{node.locationName}</span>
+          {node.description && (
+            <p className="text-xs text-muted-foreground break-words">{node.description}</p>
+          )}
+        </div>
         {node.locationCode && (
           <span className="text-xs text-muted-foreground font-mono">{node.locationCode}</span>
         )}
@@ -114,7 +125,7 @@ function LocationTreeNode({
       {hasChildren && expanded && (
         <div>
           {node.children.map(child => (
-            <LocationTreeNode key={child.locationId} node={child} depth={depth + 1} onEdit={onEdit} />
+            <LocationTreeNode key={child.locationId} node={child} depth={depth + 1} onEdit={onEdit} matchedIds={matchedIds} />
           ))}
         </div>
       )}
@@ -137,17 +148,28 @@ export default function GuardServiceLocationsPage() {
     useUnsavedChangesGuard(setOpen);
 
   const tree = resp?.status === 'success' ? resp.data : [];
-  const filteredTree = filterLocationTree(tree, search, statusFilter);
+  const matchedIds = new Set<number>();
+  const filteredTree = filterLocationTree(tree, search, statusFilter, matchedIds);
 
   const { data: detailResp, isFetching: detailLoading } = useQuery({
     queryKey: [...GUARD_KEYS.locationsTree, 'detail', editId],
     queryFn: () => GuardServiceLocationsAPI.getById(editId!),
-    enabled: !!editId && mode === 'edit',
+    // Solo con el diálogo abierto: al reabrir el mismo registro la consulta se vuelve a habilitar
+    // y, como staleTime es 0, se pide otra vez el detalle al servidor.
+    enabled: open && !!editId && mode === 'edit',
     staleTime: 0,
   });
 
+  // El formulario se llena una sola vez por apertura, con el detalle ya actualizado del servidor,
+  // para no pisar lo que el usuario escribe ni mostrar datos en caché desactualizados.
+  // `open` está en las dependencias para que se vuelva a llenar al reabrir el MISMO registro
+  // (editId no cambia y, sin esto, la descripción quedaba vacía).
+  const syncedEditIdRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (mode === 'edit' && detailResp?.status === 'success') {
+    if (open && mode === 'edit' && editId !== null && !detailLoading && detailResp?.status === 'success'
+      && syncedEditIdRef.current !== editId) {
+      syncedEditIdRef.current = editId;
       const loc = detailResp.data;
       setForm({
         locationName: loc.locationName,
@@ -159,7 +181,7 @@ export default function GuardServiceLocationsPage() {
         isActive: loc.isActive,
       });
     }
-  }, [detailResp, mode]);
+  }, [open, detailResp, detailLoading, mode, editId]);
 
   const openCreate = () => {
     setForm(DEFAULT_FORM);
@@ -179,6 +201,7 @@ export default function GuardServiceLocationsPage() {
       isAssignable: node.isAssignable,
       isActive: node.isActive,
     });
+    syncedEditIdRef.current = null;
     setMode('edit');
     setEditId(node.locationId);
     setIsFormDirty(false);
@@ -265,7 +288,7 @@ export default function GuardServiceLocationsPage() {
           ) : (
             <div className="space-y-1">
               {filteredTree.map(node => (
-                <LocationTreeNode key={node.locationId} node={node} onEdit={openEdit} />
+                <LocationTreeNode key={node.locationId} node={node} onEdit={openEdit} matchedIds={matchedIds} />
               ))}
             </div>
           )}
@@ -304,6 +327,7 @@ export default function GuardServiceLocationsPage() {
               <Label>Descripción</Label>
               <Input
                 value={form.description}
+                disabled={mode === 'edit' && detailLoading}
                 onChange={e => { setForm(f => ({ ...f, description: e.target.value })); setIsFormDirty(true); }}
                 placeholder="Descripción opcional"
               />

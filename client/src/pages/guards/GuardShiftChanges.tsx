@@ -18,6 +18,7 @@ import { GuardRotationGroupsAPI } from '@/lib/api/services/guards';
 import { DataPagination } from '@/components/ui/DataPagination';
 import type { GuardShiftChangeDto, GuardRotationGroupDto } from '@/types/guards';
 import { formatDateTime as clockFormatDateTime } from "@/lib/clock";
+import { dateRangeError } from '@/lib/dateRangeValidation';
 
 function extractArray<T>(res: unknown): T[] {
   if (Array.isArray(res)) return res as T[];
@@ -178,6 +179,7 @@ function ChangesList({ onApprove, onReject, onRevert }: TabActions) {
   const [groupFilter, setGroupFilter] = useState<number | ''>('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const rangeError = dateRangeError(fromDate, toDate);
   const [search, setSearch] = useState('');
 
   const { data: groupsResp } = useQuery({
@@ -254,7 +256,8 @@ function ChangesList({ onApprove, onReject, onRevert }: TabActions) {
           </div>
           <div>
             <Label className="text-xs">Hasta</Label>
-            <Input type="date" className="h-9" value={toDate} onChange={e => { setToDate(e.target.value); setPage(1); }} />
+            <Input type="date" className="h-9" value={toDate} min={fromDate || undefined} onChange={e => { setToDate(e.target.value); setPage(1); }} />
+            {rangeError && <p className="text-xs text-destructive mt-1">{rangeError}</p>}
           </div>
         </div>
         <RowAction action="refresh" spinning={isFetching} onClick={() => refetch()} disabled={isFetching} />

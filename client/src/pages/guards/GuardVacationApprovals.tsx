@@ -27,6 +27,7 @@ import type {
   RejectGuardVacationRequestDto,
 } from '@/types/guards';
 import { formatDate } from "@/lib/clock";
+import { dateRangeError } from '@/lib/dateRangeValidation';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -207,6 +208,7 @@ export default function GuardVacationApprovalsPage() {
   const [planStatus, setPlanStatus] = useState('');
   const [planFrom, setPlanFrom] = useState('');
   const [planTo, setPlanTo] = useState('');
+  const planRangeError = dateRangeError(planFrom, planTo);
   const plansQ = useVacationPlansPaged(20, {
     year: planYear,
     status: planStatus || undefined,
@@ -218,6 +220,7 @@ export default function GuardVacationApprovalsPage() {
   const [reqStatus, setReqStatus] = useState('');
   const [reqFrom, setReqFrom] = useState('');
   const [reqTo, setReqTo] = useState('');
+  const reqRangeError = dateRangeError(reqFrom, reqTo);
   const reqsQ = useVacationRequestsPaged(20, {
     status: reqStatus || undefined,
     startDate: reqFrom || undefined,
@@ -284,7 +287,8 @@ export default function GuardVacationApprovalsPage() {
           </div>
           <div>
             <Label className="text-xs">Hasta</Label>
-            <Input type="date" className="h-9" value={planTo} onChange={e => setPlanTo(e.target.value)} />
+            <Input type="date" className="h-9" value={planTo} min={planFrom || undefined} onChange={e => setPlanTo(e.target.value)} />
+            {planRangeError && <p className="text-xs text-destructive mt-1">{planRangeError}</p>}
           </div>
         </div>
 
@@ -391,7 +395,8 @@ export default function GuardVacationApprovalsPage() {
           </div>
           <div>
             <Label className="text-xs">Hasta</Label>
-            <Input type="date" className="h-9" value={reqTo} onChange={e => setReqTo(e.target.value)} />
+            <Input type="date" className="h-9" value={reqTo} min={reqFrom || undefined} onChange={e => setReqTo(e.target.value)} />
+            {reqRangeError && <p className="text-xs text-destructive mt-1">{reqRangeError}</p>}
           </div>
         </div>
 
