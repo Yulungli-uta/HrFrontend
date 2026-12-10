@@ -137,7 +137,7 @@ export function SearchableEntityPicker<TMeta = unknown>({
           </Button>
         </PopoverTrigger>
 
-        <PopoverContent className="w-[420px] p-0" align="start">
+        <PopoverContent className="w-[min(420px,calc(100vw-2rem))] p-0" align="start">
           <div className="flex items-center border-b px-3">
             <Search className="mr-2 h-4 w-4 opacity-50" />
             <Input

@@ -268,7 +268,7 @@ export function GroupPatternAssignmentDialog({ open, group, onClose }: Props) {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label className="text-xs">Inicio de ciclo *</Label>
               <Input

@@ -191,7 +191,7 @@ function PlanFormDialog({ open, onClose, plan }: { open: boolean; onClose: () =>
               Este plan ya inició o su fecha ya pasó, por lo que no se puede modificar. Para ajustarlo use una solicitud de cambio de fechas.
             </p>
           )}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label>Inicio planificado *</Label>
               <Input type="date" value={form.plannedStartDate} min={today}

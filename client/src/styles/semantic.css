@@ -205,13 +205,16 @@ html[data-brand="uta2026"].dark .uta-card-header { background-color: hsl(0 0% 10
 html[data-brand="uta2026"] .uta-card-header + .uta-card-content { padding-top: 1.25rem; }
 
 /* ─── MENÚ LATERAL ───────────────────────────────────────────────────────────
- * Ítem activo: fondo azul claro y barra azul oscura a la izquierda (en vez de bloque sólido).
+ * Ítem activo (2026-12-10, más notorio): relleno sólido del color principal del menú y barra roja
+ * institucional a la izquierda. Claro: azul UTA con texto blanco; oscuro: celeste con texto oscuro
+ * (--sidebar-primary / --sidebar-primary-foreground cambian solos con el modo).
  * Módulo abierto: fondo suave; módulo cerrado que contiene la ruta actual: barra izquierda.
  * Submenús: fondo ligeramente diferenciado. Todo con tokens, por lo que sirve en claro y oscuro. */
-html[data-brand="uta2026"] .sidebar-item-active {
-  background-color: var(--sidebar-accent);
-  color: var(--sidebar-accent-foreground);
-  box-shadow: inset 3px 0 0 var(--sidebar-primary);
+html[data-brand="uta2026"] .sidebar-item-active,
+html[data-brand="uta2026"] .sidebar-item-active:hover {
+  background-color: var(--sidebar-primary);
+  color: var(--sidebar-primary-foreground);
+  box-shadow: inset 4px 0 0 var(--brand-red), 0 1px 3px hsl(0 0% 0% / 0.25);
 }
 html[data-brand="uta2026"] .sidebar-group-header-open {
   background-color: color-mix(in srgb, var(--sidebar-accent) 55%, transparent);

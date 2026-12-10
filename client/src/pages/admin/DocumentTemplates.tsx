@@ -117,7 +117,7 @@ function CreateTemplateDialog({ open, onClose }: { open: boolean; onClose: () =>
               placeholder="Ej: CONTRATO, ACCION_PERSONAL"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label>Versión</Label>
               <Input

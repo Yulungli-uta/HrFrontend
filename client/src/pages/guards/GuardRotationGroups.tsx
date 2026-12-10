@@ -599,7 +599,7 @@ function GroupEmployeesPanel({ group }: { group: LocationGroupDetailDto }) {
                     <p className="text-sm font-medium truncate">{p.fullName}</p>
                     <p className="text-xs text-muted-foreground">{p.idCard}</p>
                   </div>
-                  <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0"
+                  <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label="Quitar empleado de la lista"
                     onClick={() => setPending(prev => prev.filter(x => x.employeeId !== p.employeeId))}>
                     <X className="h-3.5 w-3.5" />
                   </Button>
@@ -729,7 +729,7 @@ function GroupFormDialog({
             <Label>Nombre *</Label>
             <Input value={form.name} onChange={e => f('name', e.target.value)} placeholder="Ej: Guardia Amarillo" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label>Código</Label>
               <Input value={form.groupCode} onChange={e => f('groupCode', e.target.value)}
@@ -758,7 +758,7 @@ function GroupFormDialog({
             <Label>Descripción</Label>
             <Input value={form.description} onChange={e => f('description', e.target.value)} placeholder="Descripción opcional" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label>Grupo padre</Label>
               <select

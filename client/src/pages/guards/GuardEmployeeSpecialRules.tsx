@@ -216,7 +216,7 @@ function RuleFormDialog({
             <Input value={form.reason} onChange={e => f('reason', e.target.value)} placeholder="Motivo de la regla" />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label>Válido desde *</Label>
               <Input type="date" value={form.validFrom} onChange={e => f('validFrom', e.target.value)} />

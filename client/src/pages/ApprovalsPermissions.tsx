@@ -1013,7 +1013,7 @@ export default function ApprovalsPermissions() {
                   </Select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full sm:w-auto">
                   <div>
                     <Label className="text-xs text-muted-foreground">Desde</Label>
                     <Input
@@ -1286,7 +1286,7 @@ export default function ApprovalsPermissions() {
                   </Select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full sm:w-auto">
                   <div>
                     <Label className="text-xs text-muted-foreground">Desde</Label>
                     <Input
@@ -1545,7 +1545,7 @@ export default function ApprovalsPermissions() {
                   </Select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full sm:w-auto">
                   <div>
                     <Label className="text-xs text-muted-foreground">Desde</Label>
                     <Input

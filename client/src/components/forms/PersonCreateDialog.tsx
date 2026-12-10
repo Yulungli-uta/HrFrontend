@@ -199,7 +199,7 @@ export function PersonCreateDialog({ open, onOpenChange, onCreated }: Props) {
             onSubmit={form.handleSubmit((v) => mutation.mutate(v))}
             className="space-y-4"
           >
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="firstName"
@@ -228,7 +228,7 @@ export function PersonCreateDialog({ open, onOpenChange, onCreated }: Props) {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="identType"
@@ -397,7 +397,7 @@ export function PersonCreateDialog({ open, onOpenChange, onCreated }: Props) {
               )}
             />
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="birthDate"

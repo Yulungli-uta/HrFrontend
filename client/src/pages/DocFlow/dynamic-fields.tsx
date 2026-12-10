@@ -694,7 +694,7 @@ function getFieldErrorMessage(field: EditableField): string | null {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-end gap-2 pt-1">
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                         {!field._isNew && (
                           <Button
                             variant="ghost"

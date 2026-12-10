@@ -239,7 +239,7 @@ export default function TemplateEditorPage() {
   return (
     <div className="flex flex-col h-screen">
       {/* Toolbar */}
-      <div className="flex items-center gap-2 px-4 py-2 border-b bg-background shrink-0">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b bg-background shrink-0">
         <Button
           size="sm"
           variant="ghost"

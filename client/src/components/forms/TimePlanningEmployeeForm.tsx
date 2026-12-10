@@ -466,7 +466,7 @@ export default function TimePlanningEmployeeForm({
                 </Button>
               </PopoverTrigger>
 
-              <PopoverContent className="w-[380px] sm:w-[460px] p-0" align="start">
+              <PopoverContent className="w-[min(380px,calc(100vw-2rem))] sm:w-[460px] p-0" align="start">
                 <Command shouldFilter={false}>
                   <div className="border-b px-3 py-2 flex items-center gap-2">
                     <Search className="h-4 w-4 text-muted-foreground" />

@@ -111,7 +111,7 @@ function ChangeDatesDialog({
           </div>
         )}
         <div className="space-y-3 py-1">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label className="text-xs">Nueva fecha inicio *</Label>
               <Input type="date" className="h-8 text-sm mt-1" value={form.requestedStartDate}

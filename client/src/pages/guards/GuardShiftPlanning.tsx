@@ -522,7 +522,7 @@ function PlanningDetailPanel({ planningId, onClose }: { planningId: number | nul
   return (
     <>
       <Sheet open={planningId !== null} onOpenChange={open => !open && onClose()}>
-        <SheetContent className="w-[420px] overflow-y-auto">
+        <SheetContent className="w-full sm:w-[420px] overflow-y-auto">
           <SheetHeader>
             <SheetTitle>Detalle del turno</SheetTitle>
           </SheetHeader>
@@ -754,7 +754,7 @@ function GenerateDialog({
         {step === 'form' && (
           <div className="space-y-4 py-2">
             <GuardReadinessPanel targetDate={form.startDate} />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs">Modo</Label>
                 <select
@@ -823,7 +823,7 @@ function GenerateDialog({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs">Desde *</Label>
                 <Input
@@ -1066,7 +1066,7 @@ function CancelRangeDialog({
               Se cancelarán los turnos activos de TODOS los grupos en el rango indicado, no solo uno.
             </p>
           )}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label className="text-xs">Desde *</Label>
               <Input type="date" className="mt-1" value={startDate} onChange={e => setStartDate(e.target.value)} />

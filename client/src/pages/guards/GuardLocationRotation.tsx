@@ -92,7 +92,7 @@ function PeriodFormDialog({
             <Label>Nombre *</Label>
             <Input value={form.name} onChange={e => f('name', e.target.value)} placeholder="Ej: Rotación 2026-Q1" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label>Inicio *</Label>
               <Input type="date" value={form.startDate} onChange={e => f('startDate', e.target.value)} />

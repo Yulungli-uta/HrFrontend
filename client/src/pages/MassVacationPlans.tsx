@@ -213,7 +213,7 @@ function CreatePlanDialog({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs text-muted-foreground">Fecha inicio <span className="text-destructive">*</span></Label>
                 <Input
@@ -254,7 +254,7 @@ function CreatePlanDialog({
             </div>
 
             {hourlyMode && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">Hora inicio <span className="text-destructive">*</span></Label>
                   <Input type="time" value={startTime} onChange={(e) => { setStartTime(e.target.value); markDirty(); }} />

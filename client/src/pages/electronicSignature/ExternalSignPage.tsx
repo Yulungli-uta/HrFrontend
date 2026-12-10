@@ -217,7 +217,7 @@ export default function ExternalSignPage() {
       {isLoading && (
         <div className="space-y-3">
           <Skeleton className="h-24 w-full rounded-xl" />
-          <Skeleton className="h-[500px] w-full rounded-lg" />
+          <Skeleton className="h-[min(500px,60dvh)] w-full rounded-lg" />
         </div>
       )}
 
@@ -397,7 +397,7 @@ export default function ExternalSignPage() {
                 <embed
                   src={PublicSignatureAPI.documentUrl(participantId, token)}
                   type="application/pdf"
-                  className="h-[600px] w-full"
+                  className="h-[min(600px,75dvh)] w-full"
                 />
               </div>
             </>

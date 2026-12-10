@@ -360,7 +360,7 @@ export default function EmployeeAvailabilityPage() {
             <p className="text-sm text-muted-foreground">
               Importa bloqueos desde permisos aprobados y vacaciones activas en el rango indicado.
             </p>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label>Desde</Label>
                 <Input type="date" value={syncDateRange.startDate} onChange={e => setSyncDateRange(r => ({ ...r, startDate: e.target.value }))} />

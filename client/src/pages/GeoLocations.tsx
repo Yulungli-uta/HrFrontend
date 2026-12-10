@@ -531,6 +531,7 @@ function GeoColumn({
           onClick={onAdd}
           disabled={addDisabled}
           title={addLabel}
+          aria-label={addLabel}
         >
           <Plus className="h-4 w-4" />
         </Button>
@@ -548,7 +549,9 @@ function GeoColumn({
         </div>
       </div>
 
-      <ScrollArea className="flex-1">
+      {/* Radix envuelve el contenido en un div con display:table que crece hasta la fila más ancha;
+          se fuerza display:block para que los nombres largos se trunquen y las acciones no queden fuera en móvil. */}
+      <ScrollArea className="flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <div className="p-1.5 space-y-0.5">{children}</div>
       </ScrollArea>
     </div>
@@ -589,6 +592,7 @@ function GeoRow({
           onClick={(e) => { e.stopPropagation(); onEdit(); }}
           className="[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-within:opacity-100 rounded p-1 hover:bg-background/80 transition-opacity"
           title="Editar"
+          aria-label={`Editar ${label}`}
         >
           <Edit className="h-3.5 w-3.5 text-muted-foreground" />
         </button>
@@ -596,6 +600,7 @@ function GeoRow({
           onClick={(e) => { e.stopPropagation(); onDelete(); }}
           className="[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-within:opacity-100 rounded p-1 hover:bg-destructive/10 transition-opacity"
           title="Eliminar"
+          aria-label={`Eliminar ${label}`}
         >
           <Trash2 className="h-3.5 w-3.5 text-destructive" />
         </button>

@@ -388,7 +388,7 @@ export default function EmployeeProvisioning() {
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
+                        <div className="flex flex-wrap justify-end gap-1">
                           {isFailed(row.provisioningStatusId) && (
                             <Button
                               size="sm"

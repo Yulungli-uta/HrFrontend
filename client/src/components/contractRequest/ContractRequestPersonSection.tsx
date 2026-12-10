@@ -526,7 +526,7 @@ export const ContractRequestPersonSection = forwardRef<ContractRequestPersonSect
               </div>
 
               {/* Fechas del detalle (opcionales — deben estar dentro del período general) */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <Label>Fecha inicio <span className="text-muted-foreground font-normal">(opcional)</span></Label>
                   <Input
@@ -556,7 +556,7 @@ export const ContractRequestPersonSection = forwardRef<ContractRequestPersonSect
 
               {/* Campos DOCENTE */}
               {selectedTypeName === "DOCENTE" && (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <Label>Horas semanales de clase *</Label>
                     <Input

@@ -370,7 +370,7 @@ export default function AssignScheduleForm({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-2">
                   <Label htmlFor="specialEntryTime">Entrada <span className="text-destructive">*</span></Label>
                   <Input id="specialEntryTime" type="time" value={specialData.entryTime}
@@ -391,7 +391,7 @@ export default function AssignScheduleForm({
                 <Label>Tiene almuerzo (jornada partida)</Label>
               </div>
               {specialData.hasLunchBreak && (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-2">
                     <Label htmlFor="specialLunchStart">Salida almuerzo <span className="text-destructive">*</span></Label>
                     <Input id="specialLunchStart" type="time" value={specialData.lunchStart}
@@ -478,7 +478,7 @@ export default function AssignScheduleForm({
           )}
 
           {/* Fechas */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="validFrom">Válido Desde <span className="text-destructive">*</span></Label>
               <Input

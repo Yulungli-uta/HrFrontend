@@ -127,7 +127,7 @@ export function VersionHistoryDrawer({
   return (
     <>
       <Sheet open={open} onOpenChange={v => !v && onClose()}>
-        <SheetContent className="w-[400px] sm:w-[480px]">
+        <SheetContent className="w-full sm:w-[480px]">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
               <History className="h-5 w-5" />

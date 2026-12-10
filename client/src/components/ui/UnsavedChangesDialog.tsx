@@ -40,7 +40,8 @@ export function UnsavedChangesDialog({
             Tiene cambios sin guardar. {onSave ? "¿Desea guardarlos antes de salir?" : "Si sale ahora, se perderán."}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
+        {/* Con el tercer botón (Guardar) la fila no siempre cabe: pasa a otra línea en vez de salirse. */}
+        <AlertDialogFooter className="gap-2 sm:flex-wrap sm:space-x-0">
           <AlertDialogCancel onClick={onClose}>Continuar editando</AlertDialogCancel>
           <AlertDialogAction
             className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
