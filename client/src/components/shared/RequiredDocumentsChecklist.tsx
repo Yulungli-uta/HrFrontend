@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { fileMatchesAccept } from "@/lib/fileAccept";
 import { RefTypeDescriptionHint } from "@/components/shared/RefTypeDescriptionHint";
 
 /**
@@ -53,6 +54,8 @@ type Props = {
   relativePath?: string;
 
   maxSizeMB?: number;
+  /** Tipos permitidos (formato `accept` del input); sin valor no se restringe. */
+  accept?: string;
   disabled?: boolean;
   canDelete?: boolean;
 
@@ -84,6 +87,7 @@ export const RequiredDocumentsChecklist = forwardRef<RequiredDocumentsChecklistH
       entityReady = false,
       relativePath,
       maxSizeMB = 20,
+      accept,
       disabled = false,
       canDelete = true,
       className,
@@ -159,6 +163,11 @@ export const RequiredDocumentsChecklist = forwardRef<RequiredDocumentsChecklistH
       // de que el actualizador de setStaged llegara a leerla si se releía perezosamente ahí.
       const files = Array.from(fileList);
 
+      const wrongType = files.find((f) => !fileMatchesAccept(f, accept));
+      if (wrongType) {
+        setRowErrors((prev) => ({ ...prev, [documentTypeId]: `"${wrongType.name}" no es de un tipo permitido (${accept}).` }));
+        return;
+      }
       const tooLarge = files.find((f) => f.size > maxSizeMB * 1024 * 1024);
       if (tooLarge) {
         setRowErrors((prev) => ({ ...prev, [documentTypeId]: `"${tooLarge.name}" supera el máximo de ${maxSizeMB}MB.` }));
@@ -382,6 +391,7 @@ export const RequiredDocumentsChecklist = forwardRef<RequiredDocumentsChecklistH
                       id={inputId}
                       type="file"
                       multiple
+                      accept={accept}
                       className="hidden"
                       onChange={(e) => {
                         addFiles(req.documentTypeId, e.target.files);

@@ -17,9 +17,8 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { FileText, ClipboardCheck, CheckCircle2, XCircle, Loader2, Upload } from 'lucide-react';
 import { UploadSignedDocumentDialog } from './UploadSignedDocumentDialog';
-import { DocumentsAPI } from '@/lib/api';
+import { WorkflowStatusHighlight } from '@/components/shared/WorkflowStatusHighlight';
 import type { CommentRequest, CancelPersonnelActionRequest } from '@/types/personnel-actions';
-import { PERSONNEL_ACTION_DIRECTORY_CODE, PERSONNEL_ACTION_ENTITY_TYPE } from '@/features/constants';
 
 type Status =
   | 'BORRADOR'
@@ -39,8 +38,6 @@ type Props = {
   onMarkPending: (payload?: CommentRequest) => void;
   onFinalize: (payload?: CommentRequest) => void;
   onCancel: (payload: CancelPersonnelActionRequest) => void;
-  /** ID numérico del archivo firmado (signedDocumentStoredFileId de la acción) */
-  signedDocumentStoredFileId?: number | null;
   // Flags del tipo de acción para comportamiento automático al cargar el firmado
   requiresAdUserDisable?: boolean;
   requiresAdUserCreation?: boolean;
@@ -63,7 +60,6 @@ export function PersonnelActionActions({
   onMarkPending,
   onFinalize,
   onCancel,
-  signedDocumentStoredFileId,
   requiresAdUserDisable = false,
   requiresAdUserCreation = false,
   employeeId,
@@ -74,30 +70,6 @@ export function PersonnelActionActions({
   const [activeDialog, setActiveDialog] = useState<DialogType | null>(null);
   const [comment, setComment] = useState('');
   const [cancelReason, setCancelReason] = useState('');
-  const [isOpeningSignedDoc, setIsOpeningSignedDoc] = useState(false);
-
-  async function handleViewSignedDocument() {
-    if (!signedDocumentStoredFileId) return;
-    setIsOpeningSignedDoc(true);
-    try {
-      const res = await DocumentsAPI.listByEntity({
-        directoryCode: PERSONNEL_ACTION_DIRECTORY_CODE,
-        entityType: PERSONNEL_ACTION_ENTITY_TYPE,
-        entityId: String(actionId),
-        status: 1,
-      });
-      const files = res.status === 'success' ? res.data : [];
-      const file = files.find(f => f.fileId === signedDocumentStoredFileId)
-        ?? files.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
-      if (!file) return;
-      const blob = await DocumentsAPI.download(file.fileGuid);
-      if (blob.status !== 'success') return;
-      window.open(URL.createObjectURL(blob.data), '_blank');
-    } finally {
-      setIsOpeningSignedDoc(false);
-    }
-  }
-
   const s = status as Status;
   // 2026-07-06: VIGENTE también es un estado "cerrado" para efectos de Anular —
   // no tiene sentido anular una acción que representa el estado actual de la
@@ -173,11 +145,6 @@ export function PersonnelActionActions({
           </Button>
         )}
 
-        {/* FIRMADO_CARGADO / VIGENTE / FINALIZADO: ver documento firmado */}
-        {(s === 'FIRMADO_CARGADO' || s === 'VIGENTE' || s === 'FINALIZADO') && signedDocumentStoredFileId && (
-          <RowAction action="view" label="Ver documento firmado" onClick={handleViewSignedDocument} loading={isOpeningSignedDoc} />
-        )}
-
         {/* FIRMADO_CARGADO: finalizar (manual) — solo para tipos que NO llegan a
             VIGENTE automáticamente. Los que sí (reachesVigente=true) ya pasaron
             solos al cargar el documento firmado, sin este paso. */}
@@ -192,12 +159,9 @@ export function PersonnelActionActions({
           </Button>
         )}
 
-        {/* VIGENTE: indicador informativo, sin acción — el estado ya representa
-            que esta acción es la actual del empleado. */}
-        {s === 'VIGENTE' && (
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-success/10 px-2.5 py-1.5 text-sm font-medium text-success border border-success/30">
-            <CheckCircle2 className="h-4 w-4" /> Vigente
-          </span>
+        {/* Estado final: no hay pasos; el estado ya se ve en la cabecera y el firmado en su panel. */}
+        {isTerminal && (
+          <WorkflowStatusHighlight status={s} hint="Sin acciones pendientes · cambios en Modificar Acciones" />
         )}
 
         {/* Anular (cualquier estado no terminal) */}

@@ -1,5 +1,5 @@
-// Panel "Documento firmado (final)" de las pantallas de Corrección de acciones y contratos.
-// Es el único lugar para cargar/reemplazar el firmado en cualquier estado: crea una versión nueva (la anterior
+// Panel "Documento firmado (final)" de acciones y contratos.
+// En Corrección (canManage) es el único lugar para cargar/reemplazar el firmado en cualquier estado: crea una versión nueva (la anterior
 // queda inactiva con quién, cuándo y motivo) y NO cambia el estado ni dispara efectos del flujo.
 // Los anexos (resoluciones, oficios, memos) se gestionan aparte, en su panel de documentos.
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -46,9 +46,14 @@ type Props = {
   kind: SignedDocumentKind;
   /** ActionId o ContractID. */
   id: number;
+  /**
+   * true (Corrección): cargar o reemplazar en cualquier estado. false (detalle): solo consultar versiones;
+   * en el flujo normal el firmado se carga con "Cargar documento firmado" en PENDIENTE_FIRMAS.
+   */
+  canManage?: boolean;
 };
 
-export function SignedDocumentPanel({ kind, id }: Props) {
+export function SignedDocumentPanel({ kind, id, canManage = true }: Props) {
   const cfg = CONFIG[kind];
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -137,10 +142,12 @@ export function SignedDocumentPanel({ kind, id }: Props) {
             <FileCheck className="h-4 w-4" aria-hidden="true" />
             Documento firmado (final)
           </CardTitle>
-          <Button size="sm" onClick={() => setDialogOpen(true)} disabled={versions.isLoading}>
-            <Upload className="mr-2 h-4 w-4" aria-hidden="true" />
-            {current ? 'Reemplazar documento firmado' : 'Cargar documento firmado'}
-          </Button>
+          {canManage && (
+            <Button size="sm" onClick={() => setDialogOpen(true)} disabled={versions.isLoading}>
+              <Upload className="mr-2 h-4 w-4" aria-hidden="true" />
+              {current ? 'Reemplazar documento firmado' : 'Cargar documento firmado'}
+            </Button>
+          )}
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -150,8 +157,10 @@ export function SignedDocumentPanel({ kind, id }: Props) {
           <p className="text-sm text-destructive" role="alert">{(versions.error as Error).message}</p>
         ) : list.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Aún no hay documento firmado cargado para {cfg.subject}. Este panel es solo para el documento final; los
-            anexos (resoluciones, oficios, memos) se cargan en el panel de documentos.
+            Aún no hay documento firmado cargado para {cfg.subject}.
+            {canManage
+              ? ' Este panel es solo para el documento final; los anexos (resoluciones, oficios, memos) se cargan en su panel.'
+              : ' Se carga con "Cargar documento firmado" cuando está pendiente de firmas.'}
           </p>
         ) : (
           <ul className="divide-y rounded-md border">
@@ -161,7 +170,7 @@ export function SignedDocumentPanel({ kind, id }: Props) {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">Versión {v.versionNo}</span>
                     <StatusBadge label={v.isCurrent ? 'Vigente' : 'Anterior'} tone={v.isCurrent ? 'success' : 'muted'} />
-                    <span className="truncate text-sm text-muted-foreground">{v.fileName ?? '—'}</span>
+                    <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{v.fileName ?? '—'}</span>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     Cargada por {v.uploadedByName ?? '—'} el {formatDateTime(v.uploadedAt)}
@@ -202,6 +211,7 @@ export function SignedDocumentPanel({ kind, id }: Props) {
           <div className="space-y-4">
             <div className="min-w-0 [overflow-wrap:anywhere]">
               <ReusableDocumentManager
+              bare
               ref={managerRef}
               directoryCode={directory?.code ?? cfg.directoryCode}
               entityType={cfg.entityType}

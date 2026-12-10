@@ -1,6 +1,5 @@
 // src/pages/ContractsCorrection.tsx
 import { useState } from 'react';
-import { Link } from 'wouter';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import {
@@ -39,13 +38,12 @@ import { UnsavedChangesDialog } from '@/components/ui/UnsavedChangesDialog';
 import { EmployeeCombobox } from '@/components/ui/EmployeeCombobox';
 import { DepartmentSelect } from '@/components/departments/DepartmentSelect';
 import { JobSelect } from '@/components/ui/JobSelect';
-import { FolderOpen, ArrowLeft, Search, ShieldAlert, Loader2, Eye, Pencil, X } from 'lucide-react';
+import { ArrowLeft, Search, ShieldAlert, Loader2, Eye, Pencil, X } from 'lucide-react';
 import { ContractsRHAPI } from '@/lib/api';
 import { useRefTypesByCategory } from '@/hooks/useRefTypes';
 import { REF_TYPE_CATEGORIES } from '@/features/refTypeCategories';
-import { ReusableDocumentManager } from '@/components/ReusableDocumentManager';
 import { SignedDocumentPanel } from '@/components/documents/SignedDocumentPanel';
-import { CONTRACT_DIRECTORY_CODE, CONTRACT_ENTITY_TYPE } from '@/features/constants';
+import { EntityAttachmentsPanel } from '@/components/documents/EntityAttachmentsPanel';
 import { usePaged } from '@/hooks/pagination/usePaged';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useToast } from '@/hooks/use-toast';
@@ -258,11 +256,13 @@ export default function ContractsCorrection() {
   return (
     <div className="container mx-auto p-4 md:p-6 space-y-6 max-w-5xl">
       <div className="space-y-1">
-        <Link href="/contracts">
-          <Button variant="ghost" size="sm" className="mb-1 -ml-2 text-muted-foreground">
-            <ArrowLeft className="mr-1 h-4 w-4" /> Contratos
+        {/* Volver dentro de Corrección: antes este enlace llevaba al listado ("Nuevo contrato/Nueva
+            Acción" en el menú) y parecía que la pantalla regresaba a creación. */}
+        {selected && (
+          <Button variant="ghost" size="sm" className="mb-1 -ml-2 text-muted-foreground" onClick={() => guardedBack(false)}>
+            <ArrowLeft className="mr-1 h-4 w-4" /> Volver a la búsqueda
           </Button>
-        </Link>
+        )}
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <ShieldAlert className="h-6 w-6" /> Corregir Contrato
         </h1>
@@ -306,7 +306,7 @@ export default function ContractsCorrection() {
                       />
                     </div>
                     {employeeId != null && (
-                      <Button variant="ghost" size="icon" onClick={() => setEmployeeId(null)}>
+                      <Button variant="ghost" size="icon" aria-label="Quitar empleado del filtro" onClick={() => setEmployeeId(null)}>
                         <X className="h-4 w-4" />
                       </Button>
                     )}
@@ -501,34 +501,7 @@ export default function ContractsCorrection() {
 
                 {/* Anexos (resoluciones, oficios, memos): quitar uno no lo borra físicamente
                     (soft-delete, Status=2) — solo deja de listarse. No incluye el documento firmado. */}
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-sm text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                      <FolderOpen className="h-4 w-4" />
-                      Documentos del Contrato
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <ReusableDocumentManager
-                      label=""
-                      directoryCode={CONTRACT_DIRECTORY_CODE}
-                      entityType={CONTRACT_ENTITY_TYPE}
-                      entityId={selected.contractID}
-                      entityReady={selected.contractID > 0}
-                      relativePath=""
-                      accept="*/*"
-                      maxSizeMB={20}
-                      maxFiles={20}
-                      documentType={{
-                        enabled: true,
-                        category: REF_TYPE_CATEGORIES.PROCESS_ATTACHMENT_TYPE,
-                        label: 'Tipo de documento',
-                        required: false,
-                        excludeTypeNames: ['DOCUMENTO_FIRMADO'],
-                      }}
-                    />
-                  </CardContent>
-                </Card>
+                <EntityAttachmentsPanel kind="contract" id={selected.contractID} editable />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">

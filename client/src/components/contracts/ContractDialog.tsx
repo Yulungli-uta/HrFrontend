@@ -57,8 +57,6 @@ import {
   ChevronDown,
   ChevronUp,
   Award,
-  Download,
-  File as FileIcon,
   Loader2,
 } from "lucide-react";
 
@@ -89,6 +87,8 @@ import {
 } from "@/lib/api";
 import { Switch } from "@/components/ui/switch";
 import type { VwJobWithDegreeAndGroup } from "@/lib/api";
+import type { DocumentUploadResultDto } from "@/types/documents";
+import { useDirectoryParams } from "@/hooks/directoryParams/useDirectoryParams";
 import { JobSelect } from "@/components/ui/JobSelect";
 import { useRefTypesByCategory } from "@/hooks/useRefTypes";
 import { DepartmentSelect } from "@/components/departments/DepartmentSelect";
@@ -111,9 +111,8 @@ import { useContractWorkflow } from "@/hooks/contracts/useContractWorkflow";
 import { useContractDetail } from "@/hooks/contracts/useContractDetail";
 import { ContractHistory } from "@/components/contracts/ContractHistory";
 import { AddendumList } from "@/components/contracts/AddendumList";
-import { StatusChangeDialog } from "@/components/contracts/StatusChangeDialog";
 import { ContractActions } from "@/components/contracts/ContractActions";
-import { DocumentPreviewPanel } from "@/components/personnelActions/DocumentPreviewPanel";
+import { DocumentPreviewPanel } from "@/components/documents/DocumentPreviewPanel";
 import {
   RequestPeoplePicker,
   type RequestPersonItem,
@@ -176,6 +175,33 @@ type ContractLike = {
   workModalityName?: string | null;
   contractedHours?: number | null;
 };
+
+/**
+ * Ejecuta una subida de documentos y lanza si no quedó completa (null = falló antes de subir;
+ * `failed` > 0 = subida parcial). Con 0 archivos seleccionados no hace nada.
+ */
+async function assertUploadOk(
+  selectedCount: number,
+  upload: () => Promise<DocumentUploadResultDto | null | undefined> | undefined
+): Promise<void> {
+  if (selectedCount <= 0) return;
+  const result = await upload();
+  if (!result) throw new Error("Revise los archivos seleccionados: no se pudieron subir.");
+  if (result.failed > 0 || result.uploaded < result.total) {
+    const detail = result.items?.find((i) => !i.success)?.message ?? result.message;
+    throw new Error(`${result.failed} archivo(s) no se subieron. ${detail ?? ""}`.trim());
+  }
+}
+
+/** Mensaje de un fallo de subida: conserva el texto de assertUploadOk (parseApiError lo reemplaza por uno genérico). */
+function uploadErrorText(err: unknown): string {
+  return err instanceof Error ? err.message : parseApiError(err).message;
+}
+
+/** Id de un ref_Type: el servidor lo envía como `typeId`; `typeID` es el nombre heredado. */
+function refTypeIdOf(rt: { typeId?: number; typeID?: number } | null | undefined): number {
+  return Number(rt?.typeId ?? rt?.typeID ?? 0);
+}
 
 function getContractId(x?: ContractLike | null): number | undefined {
   const v = x?.contractID ?? x?.ContractID ?? x?.id;
@@ -327,6 +353,8 @@ export function ContractDialog(props: {
   setMode: (m: DialogMode) => void;
   selected?: ContractLike | null;
   initial?: Partial<ContractsCreateDto>;
+  /** Se llama con el id del contrato recién creado, antes de cerrar el diálogo. */
+  onCreated?: (contractId: number) => void;
   /**
    * Fecha máxima permitida (YYYY-MM-DD) para startDate/endDate del paso 2 del
    * wizard de creación. Usado únicamente por la pantalla de "Ingresar Histórico"
@@ -335,7 +363,7 @@ export function ContractDialog(props: {
    */
   maxDate?: string;
 }) {
-  const { open, onOpenChange, mode, setMode, selected, initial, maxDate } = props;
+  const { open, onOpenChange, mode, setMode, selected, initial, maxDate, onCreated } = props;
 
   const isCreate = mode === "create";
   const isView = mode === "view";
@@ -378,8 +406,6 @@ export function ContractDialog(props: {
   const [selectedRequestId, setSelectedRequestId] = useState<number | null>(null);
   const [showRequestDocs, setShowRequestDocs] = useState(false);
 
-  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
-  const [pendingStatusId, setPendingStatusId] = useState<number | null>(null);
   const [isReservingCode, setIsReservingCode] = useState(false);
 
   // persona del detalle de solicitud seleccionada para pre-completar el form
@@ -514,6 +540,9 @@ export function ContractDialog(props: {
 
   const docDetail = useContractDetail(entityId ?? null);
   const docStatusCode = docDetail.docStatus?.documentStatus ?? "BORRADOR";
+
+  // Tipos y tamaño permitidos los define HR.tbl_DirectoryParameters (lo mismo que valida el servidor).
+  const { params: contractDirParams } = useDirectoryParams(CONTRACT_DIRECTORY_CODE);
 
   const wf = useContractWorkflow({
     enabled: open,
@@ -717,8 +746,10 @@ export function ContractDialog(props: {
       .filter((x) => !!x.value && x.value !== "undefined" && x.value !== "0");
   }, [qParentContracts.data]);
 
+  // ref_Types llega como `typeId` (hook cacheado); `typeID` queda solo por compatibilidad. Comparar
+  // solo con `typeID` dejaba el estado como "Estado 152" y bloqueaba la edición de documentos.
   const statusPreview = useMemo(() => {
-    const s = wf.statuses.find((x: any) => x.typeID === form.status);
+    const s = wf.statuses.find((x: any) => refTypeIdOf(x) === Number(form.status));
     return s ? s.name : `Estado ${form.status}`;
   }, [wf.statuses, form.status]);
 
@@ -729,7 +760,7 @@ export function ContractDialog(props: {
 
   const borradorStatusId = useMemo(() => {
     const s = wf.statuses.find((x: any) => x.name === "BORRADOR");
-    return s?.typeID ?? null;
+    return s ? refTypeIdOf(s) : null;
   }, [wf.statuses]);
 
   // En create mode, fijar el estado inicial a BORRADOR cuando carguen los ref_types
@@ -766,11 +797,11 @@ export function ContractDialog(props: {
       const selCount = docManagerRef.current?.getSelectedCount() ?? 0;
       if (selCount > 0 && entityId) {
         try {
-          await docManagerRef.current?.uploadAll(entityId);
+          await assertUploadOk(selCount, () => docManagerRef.current?.uploadAll(entityId));
         } catch (err) {
           toast({
             title: "⚠️ Contrato guardado",
-            description: `Los datos se guardaron pero falló la subida de documentos. ${parseApiError(err).message}`,
+            description: `Los datos se guardaron, pero los documentos no: ${uploadErrorText(err)}`,
             variant: "destructive",
           });
         }
@@ -785,30 +816,6 @@ export function ContractDialog(props: {
         description: parseApiError(err).message,
         variant: "destructive",
       });
-    },
-  });
-
-  const changeStatusMut = useMutation({
-    mutationFn: (vars: {
-      contractId: number;
-      newStatusTypeId: number;
-      comment: string | null;
-    }) =>
-      ContractsRHAPI.changeStatus(vars.contractId, {
-        toStatusTypeID: vars.newStatusTypeId,
-        comment: vars.comment,
-      }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["contracts-rh"] });
-      await qc.invalidateQueries({
-        queryKey: ["contracts", "history", entityId],
-      });
-
-      const updatedContract = await ContractsRHAPI.getById(entityId!);
-      if (updatedContract.status === "success" && updatedContract.data) {
-        isSystemFormUpdateRef.current = true;
-        setForm(buildFormFromSelected(updatedContract.data));
-      }
     },
   });
 
@@ -925,8 +932,10 @@ export function ContractDialog(props: {
         (requiredDocsRef.current?.getSelectedCount() ?? 0);
       if (selCount > 0) {
         try {
-          await docManagerRef.current?.uploadAll(newContractId);
-          await requiredDocsRef.current?.uploadAll(newContractId);
+          // uploadAll devuelve null al fallar (no lanza) y un resultado con `failed` > 0 si solo
+          // subieron algunos: ambos casos deben activar la reversión, no solo una excepción.
+          await assertUploadOk(docManagerRef.current?.getSelectedCount() ?? 0, () => docManagerRef.current?.uploadAll(newContractId));
+          await assertUploadOk(requiredDocsRef.current?.getSelectedCount() ?? 0, () => requiredDocsRef.current?.uploadAll(newContractId));
         } catch (err: unknown) {
           try {
             await ContractsRHAPI.delete(newContractId);
@@ -942,7 +951,7 @@ export function ContractDialog(props: {
           }
           toast({
             title: "❌ Contrato no creado",
-            description: `No se pudo subir los documentos. El contrato fue revertido. ${parseApiError(err).message}`,
+            description: `No se pudo subir los documentos. El contrato fue revertido. ${uploadErrorText(err)}`,
             variant: "destructive",
           });
           return false;
@@ -975,6 +984,7 @@ export function ContractDialog(props: {
       qc.invalidateQueries({ queryKey: ["contracts-rh"] });
       toast({ title: "✅ Contrato creado", description: `Contrato #${newContractId} guardado correctamente.` });
       setIsFormDirty(false);
+      onCreated?.(newContractId);
       onOpenChange(false);
       return true;
 
@@ -1012,23 +1022,6 @@ export function ContractDialog(props: {
     } finally {
       setIsSavingFromExitGuard(false);
     }
-  }
-
-  function handleChangeStatus(newStatusTypeId: number) {
-    setPendingStatusId(newStatusTypeId);
-    setStatusDialogOpen(true);
-  }
-
-  async function confirmStatusChange(comment: string | null) {
-    if (!entityId || !pendingStatusId) return;
-
-    await changeStatusMut.mutateAsync({
-      contractId: entityId,
-      newStatusTypeId: pendingStatusId,
-      comment,
-    });
-
-    setPendingStatusId(null);
   }
 
   function canProceedStep(step: number): boolean {
@@ -1399,115 +1392,26 @@ export function ContractDialog(props: {
                         )}
                       </CardTitle>
                     </CardHeader>
-                    <CardContent>
-                      {qAttachments.isLoading ? (
-                        <p className="text-sm text-muted-foreground flex items-center gap-2">
-                          <Loader2 className="h-4 w-4 animate-spin" /> Cargando archivos…
-                        </p>
-                      ) : attachments.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">Sin archivos adjuntos.</p>
-                      ) : (
-                        <div className="scrollbar-subtle space-y-2 max-h-[min(14rem,60dvh)] overflow-y-auto">
-                          {attachments.map((file: any, idx: number) => {
-                            const name = file.originalFileName ?? file.storedFileName ?? `Archivo ${idx + 1}`;
-                            const isPdf = name.toLowerCase().endsWith(".pdf");
-                            const isImg = /\.(png|jpg|jpeg|gif|webp|bmp)$/i.test(name);
-                            const canShowPreview = isPdf || isImg;
-                            return (
-                              <div
-                                key={file.fileGuid ?? idx}
-                                className="flex items-center justify-between gap-2 border rounded-lg px-3 py-2"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <FileIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                  <div className="min-w-0">
-                                    <p className="text-sm truncate font-medium">{name}</p>
-                                    {file.sizeBytes && (
-                                      <p className="text-xs text-muted-foreground">
-                                        {(file.sizeBytes / 1024).toFixed(1)} KB
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {canShowPreview && (
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      title="Vista previa"
-                                      onClick={async () => {
-                                        const resp = await DocumentsAPI.download(file.fileGuid);
-                                        if (resp.status !== "success") return;
-                                        const url = URL.createObjectURL(resp.data);
-                                        window.open(url, "_blank");
-                                      }}
-                                    >
-                                      <Eye className="h-4 w-4" />
-                                    </Button>
-                                  )}
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    title="Descargar"
-                                    onClick={async () => {
-                                      const resp = await DocumentsAPI.download(file.fileGuid);
-                                      if (resp.status !== "success") return;
-                                      const url = URL.createObjectURL(resp.data);
-                                      const a = document.createElement("a");
-                                      a.href = url;
-                                      a.download = name;
-                                      document.body.appendChild(a);
-                                      a.click();
-                                      a.remove();
-                                      URL.revokeObjectURL(url);
-                                    }}
-                                  >
-                                    <Download className="h-4 w-4" />
-                                  </Button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                      <Button
-                        variant="link"
-                        size="sm"
-                        className="mt-2 px-0 text-xs"
-                        onClick={() => setActiveTab("documents")}
-                      >
-                        {isView ? "Ver gestión de archivos →" : "Ir a gestión de archivos →"}
+                    {/* Solo resumen: la lista, la vista previa y la carga están en la pestaña Documentos
+                        (antes se repetía aquí con otro diseño y otro visor). */}
+                    <CardContent className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                      <p className="text-sm text-muted-foreground flex items-center gap-2">
+                        {qAttachments.isLoading ? (
+                          <><Loader2 className="h-4 w-4 animate-spin" /> Cargando archivos…</>
+                        ) : attachments.length === 0 ? (
+                          "Sin archivos adjuntos."
+                        ) : (
+                          `${attachments.length} ${attachments.length === 1 ? "archivo adjunto" : "archivos adjuntos"}.`
+                        )}
+                      </p>
+                      <Button variant="outline" size="sm" onClick={() => setActiveTab("documents")}>
+                        <FolderOpen className="mr-2 h-4 w-4" />
+                        {isView ? "Ver archivos" : "Gestionar archivos"}
                       </Button>
                     </CardContent>
                   </Card>
                 )}
 
-                {entityId && !isView && wf.allowedNextStatuses.length > 0 && (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-base">
-                        Acciones de Flujo
-                      </CardTitle>
-                      <CardDescription>
-                        Transiciones disponibles desde el estado actual
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="flex flex-wrap gap-2">
-                        {wf.allowedNextStatuses.map((s: any) => (
-                          <Button
-                            key={`next-${s.typeID}`}
-                            variant="outline"
-                            onClick={() => handleChangeStatus(s.typeID)}
-                            disabled={changeStatusMut.isPending} aria-label="Flujo de trabajo">
-                            <Workflow className="h-4 w-4 mr-2" />
-                            {s.name}
-                          </Button>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
-                )}
               </TabsContent>
 
               <TabsContent value="info" className="space-y-4 mt-4">
@@ -1575,8 +1479,8 @@ export function ContractDialog(props: {
                               <SelectContent>
                                 {wf.statuses.map((s: any, i: number) => (
                                   <SelectItem
-                                    key={`status-edit-${s.typeID ?? i}`}
-                                    value={String(s.typeID)}
+                                    key={`status-edit-${refTypeIdOf(s) || i}`}
+                                    value={String(refTypeIdOf(s))}
                                   >
                                     {s.name}
                                   </SelectItem>
@@ -1956,8 +1860,8 @@ export function ContractDialog(props: {
                   allowSelectWhenNotReady={true}
                   showInternalUploadButton={true}
                   relativePath=""
-                  accept="*/*"
-                  maxSizeMB={20}
+                  accept={contractDirParams.accept || ".pdf"}
+                  maxSizeMB={contractDirParams.maxSizeMB}
                   maxFiles={10}
                   disabled={isView || !isEditableContractStatus}
                   roles={{
@@ -2118,6 +2022,7 @@ export function ContractDialog(props: {
                             <ReusableDocumentManager
                               ref={certDocManagerRef}
                               label=""
+                              bare
                               directoryCode={FINANCE_CERTIFICATION_DIRECTORY_CODE}
                               entityType={FINANCE_CERTIFICATION_ENTITY_TYPE}
                               entityId={form.certificationID}
@@ -2173,6 +2078,7 @@ export function ContractDialog(props: {
                           <ReusableDocumentManager
                             ref={requestDocManagerRef}
                             label=""
+                            bare
                             directoryCode={CONTRACT_REQUEST_DIRECTORY_CODE}
                             entityType={CONTRACT_REQUEST_ENTITY_TYPE}
                             entityId={selectedRequestId}
@@ -2574,8 +2480,8 @@ export function ContractDialog(props: {
                           <SelectContent>
                             {wf.statuses.map((s: any, i: number) => (
                               <SelectItem
-                                key={`status-wizard-${s.typeID ?? i}`}
-                                value={String(s.typeID)}
+                                key={`status-wizard-${refTypeIdOf(s) || i}`}
+                                value={String(refTypeIdOf(s))}
                               >
                                 {s.name}
                               </SelectItem>
@@ -2626,7 +2532,8 @@ export function ContractDialog(props: {
                         entityId={undefined}
                         entityReady={false}
                         relativePath=""
-                        maxSizeMB={20}
+                        maxSizeMB={contractDirParams.maxSizeMB}
+                        accept={contractDirParams.accept || ".pdf"}
                       />
                     )}
                     <ReusableDocumentManager
@@ -2639,8 +2546,8 @@ export function ContractDialog(props: {
                       allowSelectWhenNotReady={true}
                       showInternalUploadButton={false}
                       relativePath=""
-                      accept="*/*"
-                      maxSizeMB={20}
+                      accept={contractDirParams.accept || ".pdf"}
+                      maxSizeMB={contractDirParams.maxSizeMB}
                       maxFiles={10}
                       disabled={false}
                       roles={{
@@ -2749,15 +2656,6 @@ export function ContractDialog(props: {
           </div>
         </DialogContent>
       </Dialog>
-
-      <StatusChangeDialog
-        open={statusDialogOpen}
-        onOpenChange={setStatusDialogOpen}
-        title="Cambiar Estado del Contrato"
-        description="Por favor indique el motivo del cambio de estado para auditoría."
-        required={true}
-        onConfirm={confirmStatusChange}
-      />
 
       <UnsavedChangesDialog
         open={confirmOpen}

@@ -16,8 +16,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { FileText, ClipboardCheck, CheckCircle2, XCircle, Loader2, Upload } from 'lucide-react';
-import { ContractUploadSignedDialog } from './ContractUploadSignedDialog';
-import { DocumentsAPI } from '@/lib/api';
+import { UploadSignedDialog } from '@/components/documents/UploadSignedDialog';
+import { ContractsRHAPI } from '@/lib/api/services/contracts';
+import { SignedFileTrackingAPI } from '@/lib/api/services/signedFileTracking';
+import { useSignedFilePreview } from '@/hooks/useSignedFilePreview';
+import { PdfPreviewModal } from '@/components/reports/PdfPreviewModal';
+import { WorkflowStatusHighlight } from '@/components/shared/WorkflowStatusHighlight';
 
 type ContractStatus = 'BORRADOR' | 'GENERADO' | 'PENDIENTE_FIRMAS' | 'FIRMADO_CARGADO' | 'VIGENTE' | 'FINALIZADO' | 'ANULADO';
 type DialogType = 'generate' | 'markPending' | 'uploadSigned' | 'finalize' | 'cancel';
@@ -32,7 +36,7 @@ type Props = {
   onCancel: (payload: { reason: string }) => void;
   documentOverrides?: Record<string, string>;
   onUploadSuccess?: () => void;
-  /** ID numérico del archivo firmado (signedDocumentStoredFileId del contrato) */
+  /** ID del archivo firmado: muestra "Ver documento firmado". El detalle no lo pasa (tiene su panel del firmado). */
   signedDocumentStoredFileId?: number | null;
 };
 
@@ -51,42 +55,17 @@ export function ContractActions({
   const [activeDialog, setActiveDialog] = useState<DialogType | null>(null);
   const [comment, setComment] = useState('');
   const [cancelReason, setCancelReason] = useState('');
-  const [isOpeningSignedDoc, setIsOpeningSignedDoc] = useState(false);
-
-  async function handleViewSignedDocument() {
-    if (!signedDocumentStoredFileId) return;
-    setIsOpeningSignedDoc(true);
-    try {
-      const res = await DocumentsAPI.listByEntity({
-        directoryCode: 'HRCONTRACT',
-        entityType: 'HRCONTRACT',
-        entityId: String(contractId),
-        status: 1,
-      });
-      const files = res.status === 'success' ? res.data : [];
-      const file = files.find(f => f.fileId === signedDocumentStoredFileId);
-      if (!file) {
-        const latest = files.sort((a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        )[0];
-        if (!latest) return;
-        const blob = await DocumentsAPI.download(latest.fileGuid);
-        if (blob.status !== 'success') return;
-        const url = URL.createObjectURL(blob.data);
-        window.open(url, '_blank');
-        return;
-      }
-      const blob = await DocumentsAPI.download(file.fileGuid);
-      if (blob.status !== 'success') return;
-      const url = URL.createObjectURL(blob.data);
-      window.open(url, '_blank');
-    } finally {
-      setIsOpeningSignedDoc(false);
-    }
-  }
+  // Firmado vigente leído por el backend (mismo visor que "Contratos con archivo firmado"); los
+  // errores se muestran en un aviso. Antes, si no lo encontraba, abría el archivo más reciente
+  // del contrato aunque fuera un anexo.
+  const { open: openSignedPreview, close: closeSignedPreview, loadingId: signedLoadingId, preview: signedPreview } =
+    useSignedFilePreview(SignedFileTrackingAPI.contractFile);
+  const handleViewSignedDocument = () => openSignedPreview(contractId, `Contrato #${contractId} — documento firmado`);
 
   const s = status as ContractStatus;
   const isTerminal = s === 'FINALIZADO' || s === 'ANULADO';
+  // Estados sin ningún paso disponible (ni Anular): se informa en vez de dejar el bloque vacío.
+  const isClosed = isTerminal || status === 'RENUNCIA' || status === 'VENCIDO';
 
   const openDialog = (type: DialogType) => {
     setComment('');
@@ -146,7 +125,7 @@ export function ContractActions({
 
         {/* FIRMADO_CARGADO / VIGENTE / FINALIZADO: ver documento firmado */}
         {(s === 'FIRMADO_CARGADO' || s === 'VIGENTE' || s === 'FINALIZADO') && signedDocumentStoredFileId && (
-          <RowAction action="view" label="Ver documento firmado" onClick={handleViewSignedDocument} loading={isOpeningSignedDoc} />
+          <RowAction action="view" label="Ver documento firmado" onClick={handleViewSignedDocument} loading={signedLoadingId === contractId} />
         )}
 
         {/* FIRMADO_CARGADO: finalizar */}
@@ -161,8 +140,13 @@ export function ContractActions({
           </Button>
         )}
 
+        {/* Estado final: no hay pasos; el estado ya se ve en la cabecera y el firmado en su panel. */}
+        {isClosed && (
+          <WorkflowStatusHighlight status={status} hint="Sin acciones pendientes · cambios en Modificar Contratos" />
+        )}
+
         {/* Anular (cualquier estado no terminal) */}
-        {!isTerminal && (
+        {!isClosed && (
           <Button
             variant="destructive"
             size="sm"
@@ -277,12 +261,29 @@ export function ContractActions({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Dialog — Cargar firmado (usa ReusableDocumentManager) */}
-      <ContractUploadSignedDialog
+      {/* Dialog — Cargar firmado (diálogo único de contratos y acciones) */}
+      <UploadSignedDialog
         open={activeDialog === 'uploadSigned'}
         onOpenChange={(v) => { if (!v) closeDialog(); }}
-        contractId={contractId}
+        kind="contract"
+        id={contractId}
+        description="Sube el PDF con las firmas manuales del contrato para registrarlo."
+        register={(payload) => ContractsRHAPI.uploadSignedDocument(contractId, payload)}
+        invalidateKeys={[
+          ['contract-detail', contractId],
+          ['contract-doc-status', contractId],
+          ['contract-history', contractId],
+          ['contracts-rh'],
+        ]}
+        successDescription="El contrato pasó a FIRMADO_CARGADO."
         onSuccess={onUploadSuccess}
+      />
+
+      <PdfPreviewModal
+        isOpen={signedPreview !== null}
+        onClose={closeSignedPreview}
+        base64Data={signedPreview?.base64 ?? null}
+        reportName={signedPreview?.title ?? ''}
       />
     </>
   );

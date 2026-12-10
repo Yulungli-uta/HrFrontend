@@ -1,6 +1,6 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { X, Download, ZoomIn, ZoomOut, MoveHorizontal } from 'lucide-react';
+import { X, Download, Printer, ZoomIn, ZoomOut, MoveHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PdfScrollViewer } from '@/components/reports/PdfScrollViewer';
 import { logger } from "@/lib/logger";
@@ -11,6 +11,10 @@ interface PdfPreviewModalProps {
   base64Data: string | null;
   reportName: string;
   onDownload?: () => void;
+  /** Muestra el botón Imprimir (visor único: reportes, documento generado y firmados). */
+  onPrint?: () => void;
+  /** Texto bajo el título; por defecto el de reportes. */
+  description?: string;
 }
 
 const MIN_ZOOM = 10;
@@ -29,7 +33,15 @@ function base64ToBytes(base64: string): Uint8Array {
   return arr;
 }
 
-export function PdfPreviewModal({ isOpen, onClose, base64Data, reportName, onDownload }: PdfPreviewModalProps) {
+export function PdfPreviewModal({
+  isOpen,
+  onClose,
+  base64Data,
+  reportName,
+  onDownload,
+  onPrint,
+  description = 'Previsualización del reporte en PDF antes de descargarlo.',
+}: PdfPreviewModalProps) {
   const [zoom, setZoom] = useState(100);
   const [fitRequest, setFitRequest] = useState(0);
 
@@ -78,7 +90,7 @@ export function PdfPreviewModal({ isOpen, onClose, base64Data, reportName, onDow
               </Button>
             </div>
           </DialogTitle>
-          <DialogDescription>Previsualización del reporte en PDF antes de descargarlo.</DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
         <div className="flex-1 min-h-0">
@@ -90,7 +102,14 @@ export function PdfPreviewModal({ isOpen, onClose, base64Data, reportName, onDow
             Arrastre el documento, use las barras o los botones ◀ ▶ para desplazarse; el 100 % es el tamaño real de la hoja.
           </p>
 
-          <div className="flex gap-2 flex-wrap">
+          <div className="flex gap-2 flex-wrap justify-end sm:shrink-0">
+            {onPrint && (
+              <Button onClick={onPrint} variant="outline">
+                <Printer className="mr-2 h-4 w-4" />
+                Imprimir
+              </Button>
+            )}
+
             {onDownload && (
               <Button onClick={onDownload} variant="default">
                 <Download className="mr-2 h-4 w-4" />

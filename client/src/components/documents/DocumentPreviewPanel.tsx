@@ -1,15 +1,8 @@
-// src/components/personnelActions/DocumentPreviewPanel.tsx
+// src/components/documents/DocumentPreviewPanel.tsx
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog';
+import { PdfPreviewModal } from '@/components/reports/PdfPreviewModal';
 import { FileText, Download, Printer, Eye, Loader2 } from 'lucide-react';
 
 type Props = {
@@ -38,20 +31,12 @@ export function DocumentPreviewPanel({
   isRegenerating,
 }: Props) {
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
 
   const hasDocument = !!pdfBase64 || !!generatedDocumentId;
   const displayName = fileName ?? 'documento-accion-personal.pdf';
 
   const openPreview = () => {
-    if (!pdfBase64) return;
-    setLoading(true);
-    const blob = base64ToBlob(pdfBase64);
-    const url = URL.createObjectURL(blob);
-    setBlobUrl(url);
-    setLoading(false);
-    setPreviewOpen(true);
+    if (pdfBase64) setPreviewOpen(true);
   };
 
   const handleDownload = () => {
@@ -75,14 +60,6 @@ export function DocumentPreviewPanel({
     if (win) win.onload = () => win.print();
   };
 
-  const closePreview = () => {
-    setPreviewOpen(false);
-    if (blobUrl) {
-      URL.revokeObjectURL(blobUrl);
-      setBlobUrl(null);
-    }
-  };
-
   if (!hasDocument) return null;
 
   return (
@@ -95,29 +72,24 @@ export function DocumentPreviewPanel({
           </CardTitle>
         </CardHeader>
         <CardContent>
+          {/* estilo-ok: botones-sin-salto — en móvil los botones muestran solo el icono (texto hidden sm:inline) */}
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground truncate">{displayName}</p>
 
+            {/* estilo-ok: botones-sin-salto — en móvil los botones muestran solo el icono (texto hidden sm:inline) */}
             <div className="flex items-center gap-2 shrink-0">
               {/* Documento disponible en memoria: mostrar acciones completas */}
               {pdfBase64 && (
                 <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={openPreview}
-                    disabled={loading}
-                  >
-                    {loading
-                      ? <Loader2 className="h-4 w-4 animate-spin" />
-                      : <Eye className="h-4 w-4" />}
+                  <Button variant="outline" size="sm" onClick={openPreview} aria-label="Vista previa">
+                    <Eye className="h-4 w-4" />
                     <span className="ml-1 hidden sm:inline">Vista previa</span>
                   </Button>
-                  <Button variant="outline" size="sm" onClick={handleDownload}>
+                  <Button variant="outline" size="sm" onClick={handleDownload} aria-label="Descargar">
                     <Download className="h-4 w-4" />
                     <span className="ml-1 hidden sm:inline">Descargar</span>
                   </Button>
-                  <Button variant="outline" size="sm" onClick={handlePrint}>
+                  <Button variant="outline" size="sm" onClick={handlePrint} aria-label="Imprimir">
                     <Printer className="h-4 w-4" />
                     <span className="ml-1 hidden sm:inline">Imprimir</span>
                   </Button>
@@ -143,38 +115,16 @@ export function DocumentPreviewPanel({
         </CardContent>
       </Card>
 
-      <Dialog open={previewOpen} onOpenChange={closePreview}>
-        <DialogContent className="w-[95vw] sm:max-w-4xl h-[90vh] flex flex-col">
-          <DialogHeader>
-            <DialogTitle>Vista Previa — {displayName}</DialogTitle>
-            <DialogDescription>Previsualización del documento antes de confirmarlo.</DialogDescription>
-          </DialogHeader>
-
-          <div className="flex-1 min-h-0 border rounded-lg overflow-hidden">
-            {blobUrl ? (
-              <iframe
-                src={blobUrl}
-                className="w-full h-full"
-                title="documento-generado"
-              />
-            ) : (
-              <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
-                Sin contenido disponible.
-              </div>
-            )}
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={handleDownload}>
-              <Download className="mr-2 h-4 w-4" /> Descargar
-            </Button>
-            <Button variant="outline" onClick={handlePrint}>
-              <Printer className="mr-2 h-4 w-4" /> Imprimir
-            </Button>
-            <Button onClick={closePreview}>Cerrar</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Visor único del sistema (el mismo de los firmados y de los reportes). */}
+      <PdfPreviewModal
+        isOpen={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        base64Data={pdfBase64 ?? null}
+        reportName={displayName}
+        description="Previsualización del documento antes de confirmarlo."
+        onDownload={handleDownload}
+        onPrint={handlePrint}
+      />
     </>
   );
 }

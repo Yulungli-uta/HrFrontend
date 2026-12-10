@@ -32,6 +32,8 @@ import {
 } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { fileMatchesAccept } from "@/lib/fileAccept";
+import { formatDate, formatDateTime } from "@/lib/clock";
 import {
   Select,
   SelectTrigger,
@@ -48,9 +50,9 @@ import {
   Eye,
   Download,
   Trash2,
-  RefreshCw,
   Replace,
   History,
+  FolderOpen,
 } from "lucide-react";
 
 /**
@@ -105,6 +107,8 @@ type Props = {
    * "cancellation" (anulación) o "resignation" (renuncia). Sin valor se asume anexo. El backend decide la carpeta y el nombre.
    */
   documentRole?: "signed" | "attachment" | "cancellation" | "resignation";
+  /** Archivos que no se listan aquí porque otro panel los muestra (p. ej. el documento firmado). */
+  excludeFileIds?: number[];
 
   label?: string;
   accept?: string;
@@ -159,6 +163,12 @@ type Props = {
    * — activas y reemplazadas — con sus fechas).
    */
   allowReplace?: boolean;
+
+  /**
+   * Sin tarjeta propia (opt-in): para usarlo dentro de otra tarjeta o de un diálogo y evitar la
+   * tarjeta doble. El título (si hay) y el botón Actualizar quedan en una fila simple.
+   */
+  bare?: boolean;
 };
 
 export type ReusableDocumentManagerHandle = {
@@ -173,10 +183,27 @@ export type ReusableDocumentManagerHandle = {
   setSelectedDocumentTypeId: (id: string | null) => void;
 };
 
+/** Texto legible de la lista `accept` (".pdf" -> "Solo PDF"); vacío o "*\/*" -> "Cualquier tipo". */
+function describeAccept(accept: string): string {
+  const tokens = accept.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+  if (tokens.length === 0 || tokens.includes("*/*") || tokens.includes("*")) return "Cualquier tipo";
+  const names = tokens.map((t) =>
+    t === "image/*" ? "imágenes"
+      : t === "application/pdf" ? "PDF"
+        : t.startsWith(".") ? t.slice(1).toUpperCase()
+          : t
+  );
+  const unique = Array.from(new Set(names));
+  return unique.length === 1 ? `Solo ${unique[0]}` : unique.join(", ");
+}
+
+/** dd/mm/aaaa y dd/mm/aaaa hh:mm (hora de Ecuador vía @/lib/clock). */
+const DATE_OPTS: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", year: "numeric" };
+const DATE_TIME_OPTS: Intl.DateTimeFormatOptions = { ...DATE_OPTS, hour: "2-digit", minute: "2-digit" };
+
 function isPdfName(name: string) {
   return name.toLowerCase().endsWith(".pdf");
-}
-function isImageName(name: string) {
+}function isImageName(name: string) {
   const n = name.toLowerCase();
   return (
     n.endsWith(".png") ||
@@ -204,6 +231,26 @@ function makeStableKey(it: StoredFileDto, idx: number) {
 }
 
 type DocTypeMode = "BATCH" | "PER_FILE";
+
+/** Tarjeta propia (por defecto) o bloque simple cuando el componente ya vive dentro de otra tarjeta o diálogo. */
+function Wrapper({ bare, header, children }: { bare: boolean; header: React.ReactNode; children: React.ReactNode }) {
+  if (bare) {
+    return (
+      <div className="w-full space-y-4">
+        <div className="flex items-center justify-between gap-2 text-sm font-semibold">{header}</div>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <Card className="w-full">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base flex items-center justify-between gap-2">{header}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">{children}</CardContent>
+    </Card>
+  );
+}
 
 type SelectedItem = {
   file: File;
@@ -233,6 +280,8 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
       referenceFields,
       onUploaded,
       allowReplace = false,
+      bare = false,
+      excludeFileIds,
     },
     ref
   ) => {
@@ -249,6 +298,10 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
     const [dragOver, setDragOver] = useState(false);
 
     const [items, setItems] = useState<StoredFileDto[]>([]);
+    const visibleItems = useMemo(
+      () => (excludeFileIds?.length ? items.filter((it) => !excludeFileIds.includes(it.fileId)) : items),
+      [items, excludeFileIds]
+    );
     const [loadingList, setLoadingList] = useState(false);
 
     const [uploading, setUploading] = useState(false);
@@ -307,7 +360,7 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
       isFetching: isFetchingRefTypes,
       error: refTypesError,
       refetch: refetchRefTypes,
-    } = useRefTypesByCategory(docTypeCategory, { enabled: docTypeEnabled && !!docTypeCategory });
+    } = useRefTypesByCategory(docTypeCategory, { enabled: !!docTypeCategory });
 
     // Tipos que se pueden elegir al subir (los excluidos solo se ocultan de las listas, no del mapa de etiquetas).
     const selectableRefTypes = useMemo(() => {
@@ -360,11 +413,14 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
         if (!files || files.length === 0) return "No se seleccionaron archivos.";
         if (maxFiles && files.length > maxFiles) return `Máximo ${maxFiles} archivos.`;
         for (const f of files) {
+          // El selector ya filtra por `accept`, pero arrastrar y soltar no: se valida aquí igual
+          // que lo hará el servidor (con "*/*" no se restringe nada, como antes).
+          if (!fileMatchesAccept(f, accept)) return `El archivo "${f.name}" no es de un tipo permitido (${accept}).`;
           if (f.size > sizeLimitBytes) return `El archivo "${f.name}" excede ${maxSizeMB} MB.`;
         }
         return null;
       },
-      [maxFiles, sizeLimitBytes, maxSizeMB]
+      [maxFiles, sizeLimitBytes, maxSizeMB, accept]
     );
 
     const validateBeforeUpload = useCallback(() => {
@@ -883,43 +939,21 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
 
     return (
       <>
-        <Card className="w-full">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center justify-between gap-2">
+        <Wrapper bare={bare}
+          header={
+            <>
               <span>{label}</span>
-
-              <div className="flex items-center gap-2">
-                <RowAction action="refresh" onClick={() => refresh()} disabled={loadingList || uploading || !entityReady} title={!entityReady ? "Guarda primero para habilitar la lista" : "Actualizar lista"} />
-              </div>
-            </CardTitle>
-          </CardHeader>
-
-          <CardContent className="space-y-4">
+              <RowAction action="refresh" onClick={() => refresh()} disabled={loadingList || uploading || !entityReady} title={!entityReady ? "Guarda primero para habilitar la lista" : "Actualizar lista"} />
+            </>
+          }
+        >
             {/* ✅ PASO 3: Selector modo + tipo SOLO si showUploadUi */}
             {showUploadUi && docTypeEnabled && (
               <div className="space-y-3">
-                <div className="space-y-2">
-                  <Label>Aplicación del tipo</Label>
-
-                  <Select value={docTypeMode} onValueChange={(v) => onChangeDocTypeMode(v as DocTypeMode)} disabled={disabled || uploading}>
-                    <SelectTrigger className="w-full sm:max-w-[320px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="BATCH">Mismo tipo para todos</SelectItem>
-                      <SelectItem value="PER_FILE">Tipo por archivo</SelectItem>
-                    </SelectContent>
-                  </Select>
-
-                  <p className="text-xs text-muted-foreground">
-                    Define si el tipo se aplica al lote completo o individualmente por archivo.
-                  </p>
-                </div>
-
                 {/* Tipo por lote */}
                 {docTypeMode === "BATCH" && (
                   <div className="space-y-2">
-                    <Label>{documentType?.label ?? "Tipo de documento (lote)"}</Label>
+                    <Label>{documentType?.label ?? "Tipo de documento"}</Label>
 
                     <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
                       <div className="flex-1 min-w-0">
@@ -963,18 +997,6 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
                         {docTypeRequired && <p className="text-xs text-muted-foreground mt-1">Campo obligatorio para subir.</p>}
                       </div>
 
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => refetchRefTypes()}
-                        disabled={disabled || uploading || isLoadingRefTypes}
-                        className="w-full sm:w-auto"
-                        title="Actualizar catálogo"
-                      >
-                        <RefreshCw className="h-4 w-4 mr-2" />
-                        Tipos
-                      </Button>
                     </div>
 
                     {/* ✅ Número/Fecha de referencia (opt-in) — solo si aplica al tipo elegido */}
@@ -1028,20 +1050,27 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
                   className={[
                     "rounded-xl border p-4 sm:p-5 border-dashed",
                     "flex items-start gap-3 cursor-pointer",
-                    dragOver ? "ring-2 ring-offset-2" : "",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    dragOver ? "ring-2 ring-offset-2 border-primary bg-primary/5" : "",
                     !canInteractSelect ? "opacity-60 pointer-events-none" : "",
                   ].join(" ")}
+                  onKeyDown={(e) => {
+                    if (canInteractSelect && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault();
+                      pickFiles();
+                    }
+                  }}
                   role="button"
                   tabIndex={0}
                 >
-                  <Upload className="h-6 w-6" />
+                  <Upload className="h-6 w-6 shrink-0 text-muted-foreground" />
                   <div className="min-w-0">
                     <p className="text-sm">
                       Arrastra y suelta o <span className="underline">haz clic</span> para seleccionar.
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Tipos: <code>{accept}</code> · Máx por archivo: {maxSizeMB} MB
-                      {maxFiles ? ` · Máx archivos: ${maxFiles}` : ""}
+                      {describeAccept(accept)} · hasta {maxSizeMB} MB por archivo
+                      {maxFiles ? ` · máximo ${maxFiles} ${maxFiles === 1 ? "archivo" : "archivos"}` : ""}
                     </p>
 
                     {!entityReady && (
@@ -1056,9 +1085,23 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
                 {selected.length > 0 && (
                   <div className="space-y-2">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <p className="text-sm text-muted-foreground">
-                        Seleccionados: <b>{selected.length}</b>
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <p className="text-sm text-muted-foreground">
+                          Seleccionados: <b>{selected.length}</b>
+                        </p>
+                        {docTypeEnabled && (selected.length > 1 || docTypeMode === "PER_FILE") && (
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="sm"
+                            className="h-auto p-0"
+                            onClick={() => onChangeDocTypeMode(docTypeMode === "PER_FILE" ? "BATCH" : "PER_FILE")}
+                            disabled={disabled || uploading}
+                          >
+                            {docTypeMode === "PER_FILE" ? "Usar un solo tipo para todos" : "Elegir un tipo para cada archivo"}
+                          </Button>
+                        )}
+                      </div>
 
                       <div className="flex flex-col sm:flex-row gap-2">
                         <Button
@@ -1094,16 +1137,25 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0 flex items-center gap-2">
-                              <FileIcon className="h-4 w-4" />
+                              <FileIcon className="h-4 w-4 shrink-0" />
                               <div className="min-w-0">
-                                <p className="text-sm truncate">{s.file.name}</p>
-                                <p className="text-xs text-muted-foreground">{formatBytes(s.file.size)}</p>
+                                <p className="text-sm [overflow-wrap:anywhere]">{s.file.name}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {[
+                                    formatBytes(s.file.size),
+                                    // Lote: muestra con qué tipo se guardará cada archivo.
+                                    docTypeEnabled && docTypeMode === "BATCH" && selectedDocTypeId
+                                      ? docTypeMap.get(selectedDocTypeId) ?? null
+                                      : null,
+                                  ].filter(Boolean).join(" · ")}
+                                </p>
                               </div>
                             </div>
 
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label="Quitar archivo de la selección"
                               onClick={() => setSelected((prev) => prev.filter((_, idx) => idx !== i))}
                               disabled={uploading}
                             >
@@ -1189,53 +1241,65 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
                 )}
 
                 {uploadResult && (
-                  <div className="border rounded-lg p-3 text-sm">
+                  <div role="status" className={`${uploadResult.failed > 0 ? "alert-error" : "alert-success"} text-sm p-3`}>
                     <p className="font-medium">{uploadResult.message}</p>
-                    <p className="text-muted-foreground">
-                      Total: {uploadResult.total} · OK: {uploadResult.uploaded} · Fallidos: {uploadResult.failed}
+                    <p>
+                      {uploadResult.uploaded} de {uploadResult.total} subido(s)
+                      {uploadResult.failed > 0 ? ` · ${uploadResult.failed} con error` : ""}
                     </p>
                   </div>
                 )}
               </div>
             )}
 
-            {errorText && <p className="text-sm text-destructive">{errorText}</p>}
+            {errorText && <div role="alert" className="alert-error text-sm p-3">{errorText}</div>}
 
             {/* Lista items - SIEMPRE visible */}
             <div className="space-y-2">
-              <Label>Archivos {showUploadUi ? 'cargados' : ''}</Label>
+              <Label>{showUploadUi ? "Archivos cargados" : "Archivos"}</Label>
 
               {!entityReady ? (
-                <p className="text-sm text-muted-foreground">No hay documentos (la entidad aún no está creada).</p>
+                <p className="text-sm text-muted-foreground">Los archivos aparecerán aquí después de guardar.</p>
               ) : loadingList ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" /> Cargando…
                 </div>
-              ) : items.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No hay documentos.</p>
+              ) : visibleItems.length === 0 ? (
+                <div className="flex items-center gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+                  <FolderOpen className="h-4 w-4 shrink-0" /> Todavía no hay archivos cargados.
+                </div>
               ) : (
                 <div className="scrollbar-subtle max-h-[min(18rem,60dvh)] overflow-auto space-y-2">
-                  {items.map((it, idx) => {
+                  {visibleItems.map((it, idx) => {
                     const displayName = it.originalFileName || it.storedFileName;
                     const canShowPreview = canPreview && (isPdfName(displayName) || isImageName(displayName));
                     const rowKey = makeStableKey(it, idx);
 
+                    // Solo el nombre del tipo; un id sin nombre (0 o de otro catálogo) no se muestra.
                     const typeLabel =
-                      it.documentTypeId != null ? (docTypeMap.get(String(it.documentTypeId)) ?? `ID ${it.documentTypeId}`) : null;
+                      it.documentTypeId != null && it.documentTypeId > 0 ? (docTypeMap.get(String(it.documentTypeId)) ?? null) : null;
+                    const meta = [
+                      formatBytes(it.sizeBytes),
+                      formatDateTime(it.createdAt, "es-EC", DATE_TIME_OPTS),
+                      it.documentReferenceNumber ? `N° ${it.documentReferenceNumber}` : null,
+                      it.documentReferenceDate ? formatDate(it.documentReferenceDate, "es-EC", DATE_OPTS) : null,
+                    ].filter(Boolean).join(" · ");
 
                     return (
-                      <div key={rowKey} className="border rounded-lg p-3 flex items-center justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium truncate">{displayName}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {formatBytes(it.sizeBytes)} · {it.createdAt}
-                            {typeLabel ? ` · Tipo: ${typeLabel}` : ""}
-                            {it.documentReferenceNumber ? ` · N°: ${it.documentReferenceNumber}` : ""}
-                            {it.documentReferenceDate ? ` · ${it.documentReferenceDate}` : ""}
-                          </p>
+                      <div key={rowKey} className="border rounded-lg p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+                        <div className="min-w-0 flex-1 flex items-start gap-2">
+                          <FileIcon className="h-4 w-4 mt-0.5 shrink-0 text-muted-foreground" />
+                          {/* Con tipo de documento, el tipo es lo principal y el nombre del archivo va debajo. */}
+                          <div className="min-w-0">
+                            {typeLabel && <p className="text-sm font-semibold [overflow-wrap:anywhere]">{typeLabel}</p>}
+                            <p className={typeLabel ? "text-xs [overflow-wrap:anywhere]" : "text-sm font-medium [overflow-wrap:anywhere]"}>
+                              {displayName}
+                            </p>
+                            <p className="text-xs text-muted-foreground">{meta}</p>
+                          </div>
                         </div>
 
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center justify-end gap-1 shrink-0">
                           <TooltipProvider>
                             {canShowPreview && (
                               <Tooltip>
@@ -1245,7 +1309,7 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
                                       e.preventDefault();
                                       e.stopPropagation();
                                       openPreview(it);
-                                    }} aria-label="Ver detalle">
+                                    }} aria-label="Vista previa">
                                     <Eye className="h-4 w-4" />
                                   </Button>
                                 </TooltipTrigger>
@@ -1304,8 +1368,7 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
                 </div>
               )}
             </div>
-          </CardContent>
-        </Card>
+        </Wrapper>
 
         {/* Preview dialog - SIEMPRE disponible */}
         <Dialog
@@ -1323,7 +1386,6 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
           <DialogContent className="w-[95vw] sm:max-w-4xl h-[90vh] flex flex-col"
             onPointerDownOutside={(e) => e.preventDefault()}
             onInteractOutside={(e) => e.preventDefault()}
-            onEscapeKeyDown={(e) => e.preventDefault()}
             onOpenAutoFocus={(e) => e.preventDefault()}
             onCloseAutoFocus={(e) => e.preventDefault()}>
             <DialogHeader>
@@ -1408,9 +1470,9 @@ export const ReusableDocumentManager = forwardRef<ReusableDocumentManagerHandle,
                             {isActive ? "Activo" : "Reemplazado"}
                           </span>
                         </div>
-                        <p className="text-xs text-muted-foreground">Subido: {h.createdAt}</p>
+                        <p className="text-xs text-muted-foreground">Subido: {formatDateTime(h.createdAt, "es-EC", DATE_TIME_OPTS)}</p>
                         {!isActive && h.deletedAt && (
-                          <p className="text-xs text-muted-foreground">Reemplazado: {h.deletedAt}</p>
+                          <p className="text-xs text-muted-foreground">Reemplazado: {formatDateTime(h.deletedAt, "es-EC", DATE_TIME_OPTS)}</p>
                         )}
                       </div>
                     );

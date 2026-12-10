@@ -1,6 +1,5 @@
 // src/pages/PersonnelActionsCorrection.tsx
 import { useState } from 'react';
-import { Link } from 'wouter';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import {
@@ -41,7 +40,7 @@ import { DepartmentSelect } from '@/components/departments/DepartmentSelect';
 import { ArrowLeft, Search, ShieldAlert, Loader2, Eye, Pencil } from 'lucide-react';
 import { PersonnelActionsAPI } from '@/lib/api/services/contracts';
 import { PersonnelActionForm } from '@/components/personnelActions/PersonnelActionForm';
-import { ActionDocumentsPanel } from '@/components/personnelActions/ActionDocumentsPanel';
+import { EntityAttachmentsPanel } from '@/components/documents/EntityAttachmentsPanel';
 import { SignedDocumentPanel } from '@/components/documents/SignedDocumentPanel';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useToast } from '@/hooks/use-toast';
@@ -261,11 +260,13 @@ export default function PersonnelActionsCorrection() {
   return (
     <div className="container mx-auto p-4 md:p-6 space-y-6 max-w-5xl">
       <div className="space-y-1">
-        <Link href="/personnel-actions">
-          <Button variant="ghost" size="sm" className="mb-1 -ml-2 text-muted-foreground">
-            <ArrowLeft className="mr-1 h-4 w-4" /> Acciones de Personal
+        {/* Volver dentro de Corrección: antes este enlace llevaba al listado ("Nuevo contrato/Nueva
+            Acción" en el menú) y parecía que la pantalla regresaba a creación. */}
+        {selected && (
+          <Button variant="ghost" size="sm" className="mb-1 -ml-2 text-muted-foreground" onClick={() => guardedBack(false)}>
+            <ArrowLeft className="mr-1 h-4 w-4" /> Volver a la búsqueda
           </Button>
-        </Link>
+        )}
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <ShieldAlert className="h-6 w-6" /> Corregir Acción de Personal
         </h1>
@@ -478,7 +479,7 @@ export default function PersonnelActionsCorrection() {
 
                 {/* Anexos (resoluciones, oficios, memos): quitar uno no lo borra físicamente
                     (soft-delete, Status=2) — solo deja de listarse. No incluye el documento firmado. */}
-                <ActionDocumentsPanel actionId={selected.actionId} />
+                <EntityAttachmentsPanel kind="action" id={selected.actionId} editable />
 
                 {detailQuery.isFetching || !actionDetail ? (
                   <p className="text-sm text-muted-foreground flex items-center gap-2 py-6">

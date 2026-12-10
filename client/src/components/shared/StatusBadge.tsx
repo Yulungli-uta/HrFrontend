@@ -9,7 +9,8 @@ import { Badge } from '@/components/ui/badge';
  */
 export type StatusTone = 'success' | 'warning' | 'destructive' | 'primary' | 'muted';
 
-const TONE_CLASSES: Record<StatusTone, string> = {
+/** Clases por tono (también las usa WorkflowStatusHighlight para el estado destacado). */
+export const TONE_CLASSES: Record<StatusTone, string> = {
   success: 'bg-success-subtle text-success border-success/30',
   warning: 'bg-warning-subtle text-warning border-warning/30',
   destructive: 'bg-destructive/15 text-destructive border-destructive/30',
