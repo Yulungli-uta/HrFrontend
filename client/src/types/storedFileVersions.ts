@@ -22,3 +22,10 @@ export interface ReplaceSignedDocumentRequest {
   /** Obligatorio cuando ya existe un documento firmado. */
   reason?: string | null;
 }
+
+/** Cierre de un registro de "Ingresar Histórico" (contrato o acción): estado final elegido y firmado opcional. */
+export interface CompleteHistoricalEntryRequest {
+  finalStatus: string;
+  signedStoredFileId?: number | null;
+  comment?: string | null;
+}

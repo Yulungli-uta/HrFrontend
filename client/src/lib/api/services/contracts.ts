@@ -17,7 +17,7 @@
 import { apiFetch } from '../core/fetch';
 import { createApiService as createCrudService } from '../core/pagination';
 import type { ApiResponse } from '../core/fetch';
-import type { StoredFileVersion, ReplaceSignedDocumentRequest } from '@/types/storedFileVersions';
+import type { StoredFileVersion, ReplaceSignedDocumentRequest, CompleteHistoricalEntryRequest } from '@/types/storedFileVersions';
 import type { PagedRequest, PagedResult } from '../core/pagination';
 import type {
   Contract, InsertContract,
@@ -203,6 +203,13 @@ export const ContractsRHAPI = {
   replaceSignedDocument: (id: number, payload: ReplaceSignedDocumentRequest): Promise<ApiResponse<void>> =>
     apiFetch<void>(`${CONTRACTS_BASE}/${id}/signed-document`, {
       method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  /** Cierra un contrato de "Ingresar Histórico" con el estado elegido y el firmado opcional. Requiere CONTRACTS.CREATE. */
+  completeHistorical: (id: number, payload: CompleteHistoricalEntryRequest): Promise<ApiResponse<void>> =>
+    apiFetch<void>(`${CONTRACTS_BASE}/${id}/historical/complete`, {
+      method: 'POST',
       body: JSON.stringify(payload),
     }),
 
@@ -876,6 +883,13 @@ export const PersonnelActionsAPI = {
   replaceSignedDocument: (id: number, payload: ReplaceSignedDocumentRequest): Promise<ApiResponse<void>> =>
     apiFetch<void>(`${PERSONNEL_ACTIONS_BASE}/${id}/signed-document`, {
       method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  /** Cierra una acción de "Ingresar Histórico" con el estado elegido y el firmado opcional. Requiere PERSONNEL_ACTIONS.CREATE. */
+  completeHistorical: (id: number, payload: CompleteHistoricalEntryRequest): Promise<ApiResponse<void>> =>
+    apiFetch<void>(`${PERSONNEL_ACTIONS_BASE}/${id}/historical/complete`, {
+      method: 'POST',
       body: JSON.stringify(payload),
     }),
 
