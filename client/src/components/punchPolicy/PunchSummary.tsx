@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ShieldCheck, UserCheck, Wifi } from "lucide-react";
+import { BarChart3, Loader2, ShieldCheck, Timer, UserCheck, Wifi } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -18,6 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { PunchPolicyAPI } from "@/lib/api/services/punchPolicy";
 import { unwrapApiResponse } from "@/lib/api/utils/error-handling";
 import type { PunchNetworkMode } from "@/types/punchPolicy";
+import PunchTimingRow from "./PunchTimingRow";
 import { PUNCH_SETTINGS_KEY, punchErrorText, useEffectivePolicyCount, usePunchSettings } from "./punchQueries";
 
 const MODES: { value: PunchNetworkMode; label: string; hint: string }[] = [
@@ -34,10 +35,27 @@ export default function PunchSummary({ canManage }: { canManage: boolean }) {
   const authorized = useEffectivePolicyCount();
   const [selected, setSelected] = useState<PunchNetworkMode>("AUDIT");
   const [confirm, setConfirm] = useState(false);
+  const [minInterval, setMinInterval] = useState("");
+  const [confirmWindow, setConfirmWindow] = useState("");
 
   useEffect(() => {
-    if (settings.data) setSelected(settings.data.mode);
+    if (!settings.data) return;
+    setSelected(settings.data.mode);
+    setMinInterval(String(settings.data.minIntervalMinutes));
+    setConfirmWindow(String(settings.data.confirmWindowMinutes));
   }, [settings.data]);
+
+  const saveTiming = useMutation({
+    mutationFn: async () =>
+      unwrapApiResponse(
+        await PunchPolicyAPI.setTiming({ minIntervalMinutes: Number(minInterval), confirmWindowMinutes: Number(confirmWindow) })
+      ),
+    onSuccess: (data) => {
+      queryClient.setQueryData(PUNCH_SETTINGS_KEY, data);
+      toast({ title: "Tiempos de picada actualizados" });
+    },
+    onError: (e: Error) => toast({ title: "No se pudo guardar", description: punchErrorText(e), variant: "destructive" }),
+  });
 
   const save = useMutation({
     mutationFn: async (mode: PunchNetworkMode) => unwrapApiResponse(await PunchPolicyAPI.setMode(mode)),
@@ -49,10 +67,15 @@ export default function PunchSummary({ canManage }: { canManage: boolean }) {
   });
 
   const dirty = !!settings.data && selected !== settings.data.mode;
+  const isInt = (v: string) => /^\d+$/.test(v.trim());
+  const timingValid = isInt(minInterval) && isInt(confirmWindow);
+  const timingDirty =
+    !!settings.data &&
+    (minInterval !== String(settings.data.minIntervalMinutes) || confirmWindow !== String(settings.data.confirmWindowMinutes));
   const hint = MODES.find((m) => m.value === selected)?.hint;
 
   return (
-    <div className="grid gap-4 md:grid-cols-[2fr_1fr_1fr]">
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1.15fr_1.15fr_1fr]">
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center text-base">
@@ -76,9 +99,10 @@ export default function PunchSummary({ canManage }: { canManage: boolean }) {
                   onValueChange={(v) => v && setSelected(v as PunchNetworkMode)}
                   disabled={!canManage || save.isPending}
                   aria-label="Modo de control de picadas"
+                  className="grid w-full grid-cols-3 sm:flex sm:w-auto"
                 >
                   {MODES.map((m) => (
-                    <ToggleGroupItem key={m.value} value={m.value} className="px-3 text-sm">
+                    <ToggleGroupItem key={m.value} value={m.value} className="px-2 text-xs whitespace-nowrap sm:px-3 sm:text-sm">
                       {m.label}
                     </ToggleGroupItem>
                   ))}
@@ -103,22 +127,60 @@ export default function PunchSummary({ canManage }: { canManage: boolean }) {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center text-base">
-            <Wifi className="mr-2 h-4 w-4 text-primary" aria-hidden="true" /> Redes activas
+            <Timer className="mr-2 h-4 w-4 text-primary" aria-hidden="true" /> Tiempos de picada
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="text-3xl font-bold">{settings.data?.activeNetworks ?? "—"}</div>
+        <CardContent className="space-y-3">
+          <PunchTimingRow
+            id="punch-min-interval"
+            label="Bloqueo entre picadas"
+            hint="No deja picar de nuevo antes. 0 = sin bloqueo."
+            value={minInterval}
+            max={120}
+            disabled={!canManage || saveTiming.isPending}
+            onChange={setMinInterval}
+          />
+          <PunchTimingRow
+            id="punch-confirm-window"
+            label="Advertir si la anterior fue hace menos de"
+            hint="Pide confirmar. Mayor que el bloqueo. 0 = sin aviso."
+            value={confirmWindow}
+            max={720}
+            disabled={!canManage || saveTiming.isPending}
+            onChange={setConfirmWindow}
+          />
+          {canManage && timingDirty && (
+            <div className="flex justify-end">
+              <Button size="sm" onClick={() => saveTiming.mutate()} disabled={!timingValid || saveTiming.isPending}>
+                {saveTiming.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                Guardar
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="md:col-span-2 xl:col-span-1">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center text-base">
-            <UserCheck className="mr-2 h-4 w-4 text-success" aria-hidden="true" /> Autorizaciones vigentes
+            <BarChart3 className="mr-2 h-4 w-4 text-primary" aria-hidden="true" /> Resumen
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="text-3xl font-bold">{authorized.data ?? "—"}</div>
+        <CardContent className="grid grid-cols-2 gap-3">
+          <div className="rounded-md border border-border p-3">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Wifi className="h-3.5 w-3.5 text-primary" aria-hidden="true" /> Redes
+            </p>
+            <p className="text-3xl font-bold leading-tight tabular-nums">{settings.data?.activeNetworks ?? "—"}</p>
+            <p className="text-xs text-muted-foreground">Permitidas · excluidas: {settings.data?.activeExclusions ?? 0}</p>
+          </div>
+          <div className="rounded-md border border-border p-3">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <UserCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" /> Autorizaciones
+            </p>
+            <p className="text-3xl font-bold leading-tight tabular-nums">{authorized.data ?? "—"}</p>
+            <p className="text-xs text-muted-foreground">Vigentes de picada externa</p>
+          </div>
         </CardContent>
       </Card>
 

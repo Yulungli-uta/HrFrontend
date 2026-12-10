@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useMyPunchAccess } from "@/components/punchPolicy/punchQueries";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
@@ -34,7 +45,9 @@ const nf = new Intl.NumberFormat("es-EC", { maximumFractionDigits: 4 });
 
 const SERVER_SYNC_INTERVAL_MS = 60_000;
 const TODAY_PUNCHES_STALE_MS = 30_000;
+/** Valores por defecto si el servidor aún no respondió (los reales vienen del control de picadas). */
 const COOLDOWN_MINUTES = 5;
+const CONFIRM_WINDOW_MINUTES = 60;
 
 const getDeviceType = () => {
   const ua = navigator.userAgent || "";
@@ -381,7 +394,15 @@ export default function AttendancePage() {
     return todaysPunches.filter((p) => p.punchType === filterType);
   }, [todaysPunches, filterType]);
 
-  const isWithinCooldown = !!lastPunchToday && timeSinceLastPunch < COOLDOWN_MINUTES;
+  // Bloqueo entre picadas y ventana de advertencia: los define el control de picadas (servidor).
+  const punchAccess = useMyPunchAccess();
+  const cooldownMinutes = punchAccess.data?.minIntervalMinutes ?? COOLDOWN_MINUTES;
+  const confirmWindowMinutes = punchAccess.data?.confirmWindowMinutes ?? CONFIRM_WINDOW_MINUTES;
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  // Evita anotar "canceló" cuando el diálogo se cierra porque el usuario sí confirmó.
+  const confirmResolvedRef = useRef(false);
+
+  const isWithinCooldown = !!lastPunchToday && timeSinceLastPunch < cooldownMinutes;
   // La ubicación se pide en segundo plano: nunca debe impedir ni retrasar la marcación
   const canPunch = !isWithinCooldown && apiStatus !== "offline";
 
@@ -416,7 +437,10 @@ export default function AttendancePage() {
 
   // Informa al servidor lo que ocurre en el dispositivo (CLICK, RETRY, SEND_FAILED...). Nunca debe afectar la marcación.
   const reportPunchEvent = useCallback(
-    (event: "CLICK" | "RETRY" | "SEND_FAILED" | "HIDDEN_BEFORE_RESPONSE", detail?: string) => {
+    (
+      event: "CLICK" | "RETRY" | "SEND_FAILED" | "HIDDEN_BEFORE_RESPONSE" | "WARN_SHOWN" | "WARN_CONFIRMED" | "WARN_CANCELLED",
+      detail?: string
+    ) => {
       try {
         void MarcacionesEspecializadasAPI.logClientEvent(event, detail).catch(() => undefined);
       } catch {
@@ -514,6 +538,22 @@ export default function AttendancePage() {
     return () => document.removeEventListener("visibilitychange", onHidden);
   }, [isPunchPending, reportPunchEvent]);
 
+  const submitPunch = useCallback(() => {
+    setPunchResult(null);
+
+    // La marcación sale YA, con la última ubicación conocida (o 0, 0): la ubicación no se usa para validar y nunca debe
+    // retrasarla. Si el usuario no responde el aviso de permiso, la marcación igualmente queda registrada.
+    createPunchMutation.mutate({
+      punchType: nextPunchType,
+      coords: currentLocation ?? { latitude: 0, longitude: 0 },
+    });
+
+    // Después de enviar, y sin esperar, se pide la ubicación para la próxima marcación.
+    void ensureLocation()
+      .then((loc) => setCurrentLocation(loc ? { latitude: loc.lat, longitude: loc.lon } : null))
+      .catch(() => undefined);
+  }, [ensureLocation, nextPunchType, createPunchMutation, currentLocation]);
+
   const handlePunch = useCallback(async () => {
     // Lo primero: dejar constancia en el servidor de que el usuario pulsó, pase lo que pase después.
     reportPunchEvent(
@@ -534,26 +574,37 @@ export default function AttendancePage() {
     if (isWithinCooldown) {
       toast({
         title: "Tiempo insuficiente",
-        description: `Deben pasar al menos ${COOLDOWN_MINUTES} minutos. Última hace ${timeSinceLastPunch} min.`,
+        description: `Deben pasar al menos ${cooldownMinutes} minutos. Última hace ${timeSinceLastPunch} min.`,
         variant: "destructive",
       });
       return;
     }
 
-    setPunchResult(null);
+    // Picada cercana a la anterior: se pide confirmar (evita la picada sobrante que invierte entrada/salida del resto del día).
+    if (lastPunchToday && confirmWindowMinutes > 0 && timeSinceLastPunch < confirmWindowMinutes) {
+      reportPunchEvent("WARN_SHOWN", `${nextPunchType} | anterior ${lastPunchToday.punchType} hace ${timeSinceLastPunch} min`);
+      confirmResolvedRef.current = false;
+      setConfirmOpen(true);
+      return;
+    }
 
-    // La marcación sale YA, con la última ubicación conocida (o 0, 0): la ubicación no se usa para validar y nunca debe
-    // retrasarla. Si el usuario no responde el aviso de permiso, la marcación igualmente queda registrada.
-    createPunchMutation.mutate({
-      punchType: nextPunchType,
-      coords: currentLocation ?? { latitude: 0, longitude: 0 },
-    });
+    submitPunch();
+  }, [apiStatus, isWithinCooldown, timeSinceLastPunch, nextPunchType, toast, reportPunchEvent, lastPunchToday, confirmWindowMinutes, cooldownMinutes, submitPunch]);
 
-    // Después de enviar, y sin esperar, se pide la ubicación para la próxima marcación.
-    void ensureLocation()
-      .then((loc) => setCurrentLocation(loc ? { latitude: loc.lat, longitude: loc.lon } : null))
-      .catch(() => undefined);
-  }, [apiStatus, ensureLocation, isWithinCooldown, timeSinceLastPunch, nextPunchType, createPunchMutation, toast, currentLocation, reportPunchEvent]);
+  const confirmPunch = useCallback(() => {
+    if (confirmResolvedRef.current) return;
+    confirmResolvedRef.current = true;
+    reportPunchEvent("WARN_CONFIRMED", `${nextPunchType} | hace ${timeSinceLastPunch} min`);
+    setConfirmOpen(false);
+    submitPunch();
+  }, [reportPunchEvent, nextPunchType, timeSinceLastPunch, submitPunch]);
+
+  const cancelConfirm = useCallback(() => {
+    if (confirmResolvedRef.current) return;
+    confirmResolvedRef.current = true;
+    reportPunchEvent("WARN_CANCELLED", `${nextPunchType} | hace ${timeSinceLastPunch} min`);
+    setConfirmOpen(false);
+  }, [reportPunchEvent, nextPunchType, timeSinceLastPunch]);
 
   const handleRetry = useCallback(() => {
     refetch();
@@ -748,7 +799,7 @@ export default function AttendancePage() {
     if (isWithinCooldown) {
       return (
         <p className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
-          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" /> Podrá volver a marcar en {COOLDOWN_MINUTES - timeSinceLastPunch} min
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" /> Podrá volver a marcar en {cooldownMinutes - timeSinceLastPunch} min
         </p>
       );
     }
@@ -872,6 +923,24 @@ export default function AttendancePage() {
           </CardContent>
         </Card>
       </div>
+
+      <AlertDialog open={confirmOpen} onOpenChange={(open) => !open && cancelConfirm()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Registrar {PUNCH_TYPES[nextPunchType].label.toLowerCase()}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {lastPunchToday
+                ? `Tu última marcación fue ${PUNCH_TYPES[lastPunchToday.punchType as PunchKind]?.label.toLowerCase() ?? lastPunchToday.punchType} a las ${format(new Date(lastPunchToday.punchTime ?? 0), "HH:mm")} (hace ${timeSinceLastPunch} min). `
+                : ""}
+              Ahora se registrará <strong>{PUNCH_TYPES[nextPunchType].label.toUpperCase()}</strong>. Si ya marcaste tu entrada en otro equipo, cancela.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={cancelConfirm}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmPunch}>Sí, registrar {PUNCH_TYPES[nextPunchType].label.toLowerCase()}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

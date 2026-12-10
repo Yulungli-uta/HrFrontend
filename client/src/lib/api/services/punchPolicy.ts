@@ -20,7 +20,10 @@ import type {
   PunchPolicyGlobalCreate,
   PunchPolicyDepartmentPreview,
   PunchPolicyItem,
+  PunchPolicyRegimeCreate,
+  PunchPolicyRegimePreview,
   PunchSettings,
+  PunchTimingSettings,
 } from '@/types/punchPolicy';
 
 const BASE = '/api/v1/rh/attendance/punch-access';
@@ -42,7 +45,9 @@ const json = (body: unknown): RequestInit => ({
 export const PunchPolicyAPI = {
   myAccess: (): Promise<ApiResponse<PunchAccessInfo>> => apiFetch<PunchAccessInfo>(`${BASE}/me`),
 
-  networks: (): Promise<ApiResponse<PunchNetwork[]>> => apiFetch<PunchNetwork[]>(`${BASE}/networks`),
+  /** status: 'active' | 'inactive' | vacío (todas). */
+  networks: (params: { search?: string; status?: string; page?: number; pageSize?: number }): Promise<ApiResponse<PagedResult<PunchNetwork>>> =>
+    apiFetch<PagedResult<PunchNetwork>>(`${BASE}/networks${toQuery(params)}`),
   createNetwork: (data: PunchNetworkSave): Promise<ApiResponse<PunchNetwork>> =>
     apiFetch<PunchNetwork>(`${BASE}/networks`, { method: 'POST', ...json(data) }),
   updateNetwork: (id: number, data: PunchNetworkSave): Promise<ApiResponse<PunchNetwork>> =>
@@ -58,6 +63,10 @@ export const PunchPolicyAPI = {
     apiFetch<PunchPolicyItem>(`${BASE}/policies`, { method: 'POST', ...json(data) }),
   createGlobalPolicy: (data: PunchPolicyGlobalCreate): Promise<ApiResponse<PunchPolicyItem>> =>
     apiFetch<PunchPolicyItem>(`${BASE}/policies/global`, { method: 'POST', ...json(data) }),
+  previewRegimePolicy: (params: { regimeTypeId: number; validFrom?: string | null; validTo?: string | null }): Promise<ApiResponse<PunchPolicyRegimePreview>> =>
+    apiFetch<PunchPolicyRegimePreview>(`${BASE}/policies/regime-preview${toQuery(params)}`),
+  createRegimePolicy: (data: PunchPolicyRegimeCreate): Promise<ApiResponse<PunchPolicyItem>> =>
+    apiFetch<PunchPolicyItem>(`${BASE}/policies/regime`, { method: 'POST', ...json(data) }),
   previewDepartmentPolicies: (params: { departmentId: number; includeChildren: boolean; validFrom?: string | null; validTo?: string | null }): Promise<ApiResponse<PunchPolicyDepartmentPreview>> =>
     apiFetch<PunchPolicyDepartmentPreview>(`${BASE}/policies/department-preview${toQuery(params)}`),
   createDepartmentPolicies: (data: PunchPolicyDepartmentCreate): Promise<ApiResponse<PunchPolicyBatchResult>> =>
@@ -73,4 +82,6 @@ export const PunchPolicyAPI = {
   settings: (): Promise<ApiResponse<PunchSettings>> => apiFetch<PunchSettings>(`${BASE}/settings`),
   setMode: (mode: PunchNetworkMode): Promise<ApiResponse<PunchSettings>> =>
     apiFetch<PunchSettings>(`${BASE}/settings`, { method: 'PUT', ...json({ mode }) }),
+  setTiming: (data: PunchTimingSettings): Promise<ApiResponse<PunchSettings>> =>
+    apiFetch<PunchSettings>(`${BASE}/settings/timing`, { method: 'PUT', ...json(data) }),
 };

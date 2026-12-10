@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Globe, History, Loader2, Plus, RefreshCw, Search, UserCheck, X } from "lucide-react";
+import { Ban, Briefcase, Globe, History, Loader2, Plus, RefreshCw, Search, UserCheck, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,12 +28,14 @@ import { StatusBadge, type StatusTone } from "@/components/shared/StatusBadge";
 import { DataPagination } from "@/components/ui/DataPagination";
 import { useMobileInfiniteList, withMobileList } from "@/hooks/pagination/useMobileInfiniteList";
 import { EmployeeCombobox } from "@/components/ui/EmployeeCombobox";
+import { useRefTypesByCategory } from "@/hooks/useRefTypes";
+import { REF_TYPE_CATEGORIES } from "@/features/refTypeCategories";
 import { useToast } from "@/hooks/use-toast";
 import { PunchPolicyAPI } from "@/lib/api/services/punchPolicy";
 import { unwrapApiResponse } from "@/lib/api/utils/error-handling";
 import type { PunchPolicyItem, PunchPolicyStatus } from "@/types/punchPolicy";
 import { PUNCH_POLICIES_KEY, punchErrorText } from "./punchQueries";
-import { formatDate, formatDateTime } from "@/lib/clock";
+import { formatDate, formatDateTime, todayEcuador } from "@/lib/clock";
 
 const toDateInput = (value?: string | null) => (value ? value.slice(0, 10) : "");
 const fmt = (value?: string | null) => (value ? formatDate(value, "es-EC") : null);
@@ -46,21 +48,40 @@ const STATUS: Record<PunchPolicyStatus, { label: string; tone: StatusTone }> = {
 };
 
 const rangeText = (from?: string | null, to?: string | null) =>
-  from || to ? `${fmt(from) ?? "…"} – ${fmt(to) ?? "…"}` : "Sin límite";
+  from && !to
+    ? `Desde ${fmt(from)} en adelante`
+    : from || to
+      ? `${fmt(from) ?? "…"} – ${fmt(to) ?? "…"}`
+      : "Sin límite";
 
-type Scope = "employee" | "department" | "all";
-const SCOPE_LABELS: Record<Scope, string> = { employee: "Un empleado", department: "Un departamento", all: "Toda la institución" };
+type Scope = "employee" | "department" | "regime" | "all";
+const SCOPE_LABELS: Record<Scope, string> = {
+  employee: "Un empleado",
+  department: "Un departamento",
+  regime: "Un régimen laboral",
+  all: "Toda la institución",
+};
 
 interface FormState {
   scope: Scope;
   employeeId: number | null;
   departmentId: number | null;
+  regimeTypeId: number | null;
   includeChildren: boolean;
   reason: string;
   validFrom: string;
   validTo: string;
 }
-const EMPTY: FormState = { scope: "employee", employeeId: null, departmentId: null, includeChildren: false, reason: "", validFrom: "", validTo: "" };
+const EMPTY: FormState = {
+  scope: "employee",
+  employeeId: null,
+  departmentId: null,
+  regimeTypeId: null,
+  includeChildren: false,
+  reason: "",
+  validFrom: "",
+  validTo: "",
+};
 
 export default function ExternalPunchTab({ canManage }: { canManage: boolean }) {
   const { toast } = useToast();
@@ -110,6 +131,23 @@ export default function ExternalPunchTab({ canManage }: { canManage: boolean }) 
   });
 
   const datesOk = !form.validFrom || !form.validTo || form.validTo >= form.validFrom;
+
+  // Regímenes laborales del catálogo (dinámico: cualquier régimen activo se puede autorizar)
+  const regimeTypes = useRefTypesByCategory(REF_TYPE_CATEGORIES.CONTRACT_TYPE, { enabled: dialog && form.scope === "regime" });
+  const regimes = (regimeTypes.data ?? []).filter((t: any) => t.isActive !== false);
+  const regimePreview = useQuery({
+    queryKey: ["punchPolicy", "regimePreview", form.regimeTypeId, form.validFrom, form.validTo],
+    queryFn: async () =>
+      unwrapApiResponse(
+        await PunchPolicyAPI.previewRegimePolicy({
+          regimeTypeId: form.regimeTypeId!,
+          validFrom: form.validFrom || null,
+          validTo: form.validTo || null,
+        })
+      ),
+    enabled: dialog && form.scope === "regime" && form.regimeTypeId !== null && datesOk,
+    staleTime: 0,
+  });
 
   // Vista previa: cuántas personas alcanza y a cuántas se omite (ya tienen una autorización que se cruza)
   const preview = useQuery({
@@ -165,6 +203,24 @@ export default function ExternalPunchTab({ canManage }: { canManage: boolean }) 
     onError: (e: Error) => toast({ title: "No se pudo guardar", description: punchErrorText(e), variant: "destructive" }),
   });
 
+  const saveRegime = useMutation({
+    mutationFn: async () =>
+      unwrapApiResponse(
+        await PunchPolicyAPI.createRegimePolicy({
+          laborRegimeTypeId: form.regimeTypeId!,
+          reason: form.reason.trim(),
+          validFrom: form.validFrom || null,
+          validTo: form.validTo || null,
+        })
+      ),
+    onSuccess: (p) => {
+      toast({ title: `Autorización creada: ${p.fullName}` });
+      setDialog(false);
+      refresh();
+    },
+    onError: (e: Error) => toast({ title: "No se pudo guardar", description: punchErrorText(e), variant: "destructive" }),
+  });
+
   const revoke = useMutation({
     // Los datos viajan como parámetro: AlertDialogAction cierra el diálogo y limpia el estado antes de que corra la mutación.
     mutationFn: async ({ p, reason, batch }: { p: PunchPolicyItem; reason?: string; batch: boolean }) => {
@@ -184,7 +240,8 @@ export default function ExternalPunchTab({ canManage }: { canManage: boolean }) 
   });
 
   const openDialog = () => {
-    setForm(EMPTY);
+    // Por defecto rige desde hoy; "Hasta" vacío = sin fecha final.
+    setForm({ ...EMPTY, validFrom: todayEcuador() });
     setDialog(true);
   };
   const openRevoke = (p: PunchPolicyItem) => {
@@ -201,9 +258,12 @@ export default function ExternalPunchTab({ canManage }: { canManage: boolean }) 
       ? form.employeeId !== null && !saveSingle.isPending
       : form.scope === "all"
         ? form.validTo !== "" && !saveSingle.isPending
-        : form.departmentId !== null && (preview.data?.toCreate ?? 0) > 0 && !saveDepartment.isPending);
-  const isSaving = saveSingle.isPending || saveDepartment.isPending;
-  const submit = () => (form.scope === "department" ? saveDepartment.mutate() : saveSingle.mutate());
+        : form.scope === "regime"
+          ? form.regimeTypeId !== null && regimePreview.data !== undefined && !regimePreview.data.alreadyAuthorized && !saveRegime.isPending
+          : form.departmentId !== null && (preview.data?.toCreate ?? 0) > 0 && !saveDepartment.isPending);
+  const isSaving = saveSingle.isPending || saveDepartment.isPending || saveRegime.isPending;
+  const submit = () =>
+    form.scope === "department" ? saveDepartment.mutate() : form.scope === "regime" ? saveRegime.mutate() : saveSingle.mutate();
   const data = list.data;
   const departments = (departmentsQuery.data ?? []) as any[];
 
@@ -218,9 +278,9 @@ export default function ExternalPunchTab({ canManage }: { canManage: boolean }) 
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar empleado"
-                aria-label="Buscar empleado"
-                className="w-56 pl-8"
+                placeholder="Buscar empleado, cédula o motivo"
+                aria-label="Buscar por empleado, cédula, motivo o régimen"
+                className="w-72 max-w-full pl-8"
               />
             </div>
             <Select
@@ -291,10 +351,15 @@ export default function ExternalPunchTab({ canManage }: { canManage: boolean }) 
                       <TableCell>
                         <div className="flex items-center gap-1.5 font-medium">
                           {p.isGlobal && <Globe className="h-4 w-4 text-primary" aria-hidden="true" />}
+                          {p.laborRegimeTypeId && <Briefcase className="h-4 w-4 text-primary" aria-hidden="true" />}
                           {p.fullName}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          {p.isGlobal ? "Aplica a todo el personal" : [p.idCard, p.department].filter(Boolean).join(" · ")}
+                          {p.isGlobal
+                            ? "Aplica a todo el personal"
+                            : p.laborRegimeTypeId
+                              ? `${p.regimeEmployees ?? 0} empleados con este régimen principal · nunca desde una red excluida`
+                              : [p.idCard, p.department].filter(Boolean).join(" · ")}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -321,7 +386,7 @@ export default function ExternalPunchTab({ canManage }: { canManage: boolean }) 
                       {canManage && (
                         <TableCell>
                           <div className="flex justify-end gap-1 flex-wrap">
-                            {!p.isGlobal && <ActionIconButton icon={History} label={`Ver historial de ${p.fullName}`} onClick={() => setHistoryOf(p)} />}
+                            {p.employeeId != null && <ActionIconButton icon={History} label={`Ver historial de ${p.fullName}`} onClick={() => setHistoryOf(p)} />}
                             {(p.status === "ACTIVE" || p.status === "SCHEDULED") && (
                               <ActionIconButton icon={Ban} label={`Revocar a ${p.fullName}`} tone="destructive" onClick={() => openRevoke(p)} />
                             )}
@@ -383,6 +448,29 @@ export default function ExternalPunchTab({ canManage }: { canManage: boolean }) 
                   placeholder="Buscar por nombre o cédula"
                 />
               </div>
+            ) : form.scope === "regime" ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="punch-pol-regime">Régimen laboral</Label>
+                <Select
+                  value={form.regimeTypeId !== null ? String(form.regimeTypeId) : undefined}
+                  onValueChange={(v) => setForm((f) => ({ ...f, regimeTypeId: Number(v) }))}
+                  disabled={regimeTypes.isLoading}
+                >
+                  <SelectTrigger id="punch-pol-regime">
+                    <SelectValue placeholder={regimeTypes.isLoading ? "Cargando regímenes…" : "Seleccione el régimen"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {regimes.map((t: any) => (
+                      <SelectItem key={t.typeId ?? t.typeID} value={String(t.typeId ?? t.typeID)}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Aplica a quien tenga este régimen como principal vigente. Nunca permite picar desde una red excluida (VPN).
+                </p>
+              </div>
             ) : form.scope === "all" ? (
               <div className="alert-warning rounded-md p-3 text-sm" role="alert">
                 Se creará <strong>una sola autorización</strong> que permite picar fuera del campus a <strong>todo el personal</strong> mientras esté
@@ -433,13 +521,50 @@ export default function ExternalPunchTab({ canManage }: { canManage: boolean }) 
                 <Label htmlFor="punch-pol-to">
                   Hasta{form.scope === "all" && <span className="text-destructive"> *</span>}
                 </Label>
-                <Input id="punch-pol-to" type="date" value={form.validTo} min={form.validFrom || undefined} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />
+                <Input
+                  id="punch-pol-to"
+                  type="date"
+                  value={form.validTo}
+                  min={form.validFrom || undefined}
+                  onChange={(e) => setForm({ ...form, validTo: e.target.value })}
+                  aria-describedby="punch-pol-to-hint"
+                />
               </div>
             </div>
+            <p id="punch-pol-to-hint" className="-mt-2 text-xs text-muted-foreground">
+              {form.scope === "all"
+                ? "La autorización a toda la institución debe tener fecha final."
+                : form.validTo
+                  ? `Rige hasta el ${fmt(form.validTo)}. Borre la fecha para que no tenga fecha final.`
+                  : "Sin fecha final: rige desde la fecha indicada en adelante, hasta que se revoque."}
+            </p>
             {!datesOk && (
               <p className="form-error" role="alert">
                 La fecha final es anterior a la inicial.
               </p>
+            )}
+            {form.scope === "regime" && form.regimeTypeId !== null && datesOk && (
+              <div className={`${regimePreview.data?.alreadyAuthorized ? "alert-warning" : "alert-info"} rounded-md p-3 text-sm`} role="status">
+                {regimePreview.isLoading ? (
+                  <span>Calculando personal alcanzado…</span>
+                ) : regimePreview.isError ? (
+                  <span>{(regimePreview.error as Error).message}</span>
+                ) : regimePreview.data ? (
+                  regimePreview.data.alreadyAuthorized ? (
+                    <span>
+                      El régimen {regimePreview.data.regimeName} ya tiene una autorización que se cruza con esas fechas. Revóquela primero o ajuste
+                      las fechas.
+                    </span>
+                  ) : (
+                    <>
+                      <div>
+                        Alcanza hoy a <strong>{regimePreview.data.employees}</strong> empleados con régimen principal {regimePreview.data.regimeName}.
+                      </div>
+                      <div className="mt-1 text-xs">Es una sola autorización: quien ingrese o cambie a este régimen queda incluido o excluido solo.</div>
+                    </>
+                  )
+                ) : null}
+              </div>
             )}
             {form.scope === "department" && form.departmentId !== null && datesOk && (
               <div className="alert-info rounded-md p-3 text-sm" role="status">
