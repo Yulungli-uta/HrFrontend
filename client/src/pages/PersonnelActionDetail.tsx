@@ -1,10 +1,8 @@
 // src/pages/PersonnelActionDetail.tsx
 import { useState } from 'react';
 import { useParams, Link } from 'wouter';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import {
   Dialog,
   DialogContent,
@@ -19,9 +17,15 @@ import { PersonnelActionActions } from '@/components/personnelActions/PersonnelA
 import { PersonnelActionForm } from '@/components/personnelActions/PersonnelActionForm';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { UnsavedChangesDialog } from '@/components/ui/UnsavedChangesDialog';
-import { DocumentPreviewPanel } from '@/components/personnelActions/DocumentPreviewPanel';
+import { DocumentPreviewPanel } from '@/components/documents/DocumentPreviewPanel';
+import { SignedDocumentPanel } from '@/components/documents/SignedDocumentPanel';
 import { StatusHistoryTimeline } from '@/components/personnelActions/StatusHistoryTimeline';
-import { ActionDocumentsPanel } from '@/components/personnelActions/ActionDocumentsPanel';
+import { EntityAttachmentsPanel } from '@/components/documents/EntityAttachmentsPanel';
+import { ActionDataCard } from '@/components/personnelActions/ActionDataCard';
+import { ActionSituationCard } from '@/components/personnelActions/ActionSituationCard';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { useSignedDocumentVersions } from '@/hooks/useSignedDocumentVersions';
+import { SIGNED_STAGE_STATUSES, workflowStatusLabel, workflowStatusTone } from '@/lib/workflowStatus';
 import { useRefTypesByCategory } from '@/hooks/useRefTypes';
 import { REF_TYPE_CATEGORIES } from '@/features/refTypeCategories';
 import type { VwJobWithDegreeAndGroup, VwDepartmentWithType } from '@/lib/api/services/views';
@@ -111,26 +115,6 @@ function buildDocumentOverrides(
   return ov;
 }
 
-const STATUS_BADGE: Record<string, string> = {
-  BORRADOR: 'bg-secondary text-secondary-foreground',
-  GENERADO: 'bg-primary/10 text-primary ',
-  PENDIENTE_FIRMAS: 'bg-warning/10 text-warning ',
-  FIRMADO_CARGADO: 'bg-cat-3/10 text-cat-3 ',
-  FINALIZADO: 'bg-success/10 text-success ',
-  ANULADO: 'bg-destructive/10 text-destructive',
-};
-
-function InfoRow({ label, value }: { label: string; value?: string | null | number }) {
-  if (!value && value !== 0) return null;
-  return (
-    <div className="grid grid-cols-2 gap-2 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      {/* break-all: los códigos presupuestarios son cadenas largas sin espacios que se salían de la tarjeta */}
-      <span className="min-w-0 break-all font-medium">{String(value)}</span>
-    </div>
-  );
-}
-
 export default function PersonnelActionDetail() {
   const { id } = useParams<{ id: string }>();
   const actionId = Number(id);
@@ -164,6 +148,8 @@ export default function PersonnelActionDetail() {
   } = usePersonnelActionDetail(actionId);
 
   const { departments, jobs } = usePersonnelActionLookups(true);
+  // Mismo caché que el panel del firmado: decide qué documento va primero.
+  const signedVersions = useSignedDocumentVersions('action', actionId, actionId > 0);
 
   const { data: institutionalProcessTypes } = useRefTypesByCategory(REF_TYPE_CATEGORIES.AP_PROCESO_INSTITUCIONAL);
   const { data: managementLevelTypes } = useRefTypesByCategory(REF_TYPE_CATEGORIES.AP_NIVEL_GESTION);
@@ -247,6 +233,11 @@ export default function PersonnelActionDetail() {
     );
   }
 
+  // Firmado ya cargado (por versiones; mientras cargan, por estado): se muestra primero.
+  const hasSigned = signedVersions.data
+    ? signedVersions.data.some((v) => v.isCurrent)
+    : SIGNED_STAGE_STATUSES.includes(action.status);
+
   const pdfToShow = generatedDocResponse?.pdfBase64 ?? createdDocPdfBase64 ?? undefined;
   const fileNameToShow = generatedDocResponse?.fileName ?? action.generatedDocumentFileName ?? createdDocFileName;
 
@@ -270,9 +261,7 @@ export default function PersonnelActionDetail() {
         </div>
 
         <div className="flex items-center gap-3">
-          <Badge className={STATUS_BADGE[action.status] ?? ''}>
-            {action.status}
-          </Badge>
+          <StatusBadge label={workflowStatusLabel(action.status)} tone={workflowStatusTone(action.status)} />
           <Button
             variant="outline"
             size="sm"
@@ -287,7 +276,7 @@ export default function PersonnelActionDetail() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-sm text-muted-foreground uppercase tracking-wider">
-            Acciones disponibles
+            Acciones del trámite
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -300,7 +289,6 @@ export default function PersonnelActionDetail() {
             onMarkPending={markPending}
             onFinalize={finalize}
             onCancel={cancelAction}
-            signedDocumentStoredFileId={(action as any).signedDocumentStoredFileId ?? null}
             requiresAdUserDisable={action.actionTypeRequiresAdUserDisable ?? false}
             requiresAdUserCreation={action.actionTypeRequiresAdUserCreation ?? false}
             employeeId={action.employeeId}
@@ -311,137 +299,34 @@ export default function PersonnelActionDetail() {
         </CardContent>
       </Card>
 
-      {/* ── Documento generado ────────────────────────────── */}
-      <DocumentPreviewPanel
-        pdfBase64={pdfToShow}
-        fileName={fileNameToShow}
-        generatedDocumentId={action.generatedDocumentId}
-        onRegenerate={handleGenerateDocument}
-        isRegenerating={isGeneratingDocument}
-      />
+      {/* ── Documento principal según el momento: el firmado si ya existe; si no, el generado (el que se imprime para firmar) ── */}
+      {hasSigned ? (
+        <SignedDocumentPanel kind="action" id={actionId} canManage={false} />
+      ) : (
+        <DocumentPreviewPanel
+          pdfBase64={pdfToShow}
+          fileName={fileNameToShow}
+          generatedDocumentId={action.generatedDocumentId}
+          onRegenerate={handleGenerateDocument}
+          isRegenerating={isGeneratingDocument}
+        />
+      )}
 
-      {/* ── Documentos del trámite ───────────────────────── */}
-      <ActionDocumentsPanel
-        actionId={actionId}
-        disabled={!EDITABLE_ACTION_STATUSES.includes(action.status)}
-      />
-
-      {/* ── Información del trámite ───────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Datos Principales</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <InfoRow label="Empleado" value={action.employeeFullName} />
-            <InfoRow label="Cédula" value={action.employeeIdCard} />
-            <InfoRow label="Departamento" value={action.employeeDepartment} />
-            <InfoRow label="Cargo" value={action.employeeJobTitle} />
-            <Separator className="my-2" />
-            <InfoRow
-              label="Tipo de Acción"
-              value={action.actionTypeParentName
-                ? `${action.actionTypeParentName} › ${action.actionTypeName}`
-                : action.actionTypeName}
-            />
-            <InfoRow label="Motivo de la licencia" value={action.leaveReasonName} />
-            <InfoRow label="N° Acción" value={action.actionNumber} />
-            <InfoRow label="Fecha Acción" value={action.actionDate?.slice(0, 10)} />
-            <InfoRow label="Fecha Vigencia" value={action.effectiveDate?.slice(0, 10)} />
-            <InfoRow label="Fecha Fin" value={action.endDate?.slice(0, 10)} />
-            <Separator className="my-2" />
-            <p className="text-xs font-semibold text-muted-foreground">Situación origen</p>
-            <InfoRow
-              label="Proceso Institucional (origen)"
-              value={action.originInstitutionalProcessName}
-            />
-            <InfoRow
-              label="Nivel de Gestión (origen)"
-              value={action.originManagementLevelName}
-            />
-            <InfoRow label="Partida del Puesto (origen)" value={action.originBudgetCode} />
-            <InfoRow label="Código Presupuestario (origen)" value={action.originBudgetProgramCode} />
-            {(action.originWorkplaceName || action.previousWorkplaceName) && (
-              <InfoRow label="Lugar de Trabajo (actual)" value={action.originWorkplaceName ?? action.previousWorkplaceName} />
-            )}
-            <Separator className="my-2" />
-            <p className="text-xs font-semibold text-muted-foreground">Situación propuesta</p>
-            <InfoRow
-              label="Proceso Institucional (propuesto)"
-              value={institutionalProcessTypes.find(
-                t => (t.typeID ?? (t as any).typeId) === action.institutionalProcess
-              )?.name}
-            />
-            <InfoRow
-              label="Nivel de Gestión (propuesto)"
-              value={managementLevelTypes.find(
-                t => (t.typeID ?? (t as any).typeId) === action.managementLevel
-              )?.name}
-            />
-            <InfoRow label="Partida del Puesto (propuesta)" value={action.destinationBudgetCode} />
-            <InfoRow label="Código Presupuestario (propuesto)" value={action.destinationBudgetProgramCode} />
-            <InfoRow
-              label="Lugar de Trabajo (propuesto)"
-              value={
-                workplaceTypes.find(
-                  t => (t.typeID ?? (t as any).typeId) === action.workplace
-                )?.name ?? action.workplaceName
-              }
-            />
-            <Separator className="my-2" />
-            <InfoRow
-              label="Decl. Juramentada"
-              value={action.swornDeclaration != null ? (action.swornDeclaration ? 'Sí' : 'No') : undefined}
-            />
-            <InfoRow
-              label="Posesión del puesto"
-              value={action.possessionEnabled != null ? (action.possessionEnabled ? 'Sí' : 'No') : undefined}
-            />
-            {action.notificationEnabled && (
-              <>
-                <InfoRow
-                  label="Comunicación electrónica"
-                  value={action.notificationDate
-                    ? `${action.notificationDate.slice(0, 10)} ${(action.notificationTime ?? '').slice(0, 5)}`.trim()
-                    : undefined}
-                />
-                <InfoRow
-                  label="Firma del servidor"
-                  value={action.employeeSignatureDate
-                    ? `${action.employeeSignatureDate.slice(0, 10)} ${(action.employeeSignatureTime ?? '').slice(0, 5)}`.trim()
-                    : undefined}
-                />
-              </>
-            )}
-            {action.employeeTypeId && (
-              <InfoRow
-                label="Régimen Laboral"
-                value={action.employeeTypeName ?? String(action.employeeTypeId)}
-              />
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Movimiento</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <p className="text-xs font-semibold text-muted-foreground uppercase">Origen</p>
-            <InfoRow label="Departamento" value={action.originDepartmentName} />
-            <InfoRow label="Cargo" value={action.originJobTitle} />
-            <InfoRow label="Cód. Presup." value={action.originBudgetCode} />
-            <Separator className="my-2" />
-            <p className="text-xs font-semibold text-muted-foreground uppercase">Destino</p>
-            <InfoRow label="Departamento" value={action.destinationDepartmentName} />
-            <InfoRow label="Cargo" value={action.destinationJobTitle} />
-            <InfoRow label="Cód. Presup." value={action.destinationBudgetCode} />
-            <Separator className="my-2" />
-            <InfoRow label="RMU Anterior" value={action.previousRmu} />
-            <InfoRow label="RMU Nuevo" value={action.newRmu} />
-          </CardContent>
-        </Card>
-      </div>
+      {/* ── Datos de la acción (valor único) y situación actual / propuesta (como el documento) ── */}
+      <ActionDataCard action={action}>
+        <ActionSituationCard
+          action={action}
+          proposedNames={{
+            institutionalProcess: institutionalProcessTypes.find(
+              (t) => (t.typeID ?? (t as any).typeId) === action.institutionalProcess
+            )?.name,
+            managementLevel: managementLevelTypes.find(
+              (t) => (t.typeID ?? (t as any).typeId) === action.managementLevel
+            )?.name,
+            workplace: workplaceTypes.find((t) => (t.typeID ?? (t as any).typeId) === action.workplace)?.name,
+          }}
+        />
+      </ActionDataCard>
 
       {/* ── Base legal / motivo / observaciones ──────────── */}
       {(action.legalBasis || action.reason || action.observations) && (
@@ -471,6 +356,20 @@ export default function PersonnelActionDetail() {
           </CardContent>
         </Card>
       )}
+
+      {/* ── Documento generado (consulta) una vez firmado ── */}
+      {hasSigned && (
+        <DocumentPreviewPanel
+          pdfBase64={pdfToShow}
+          fileName={fileNameToShow}
+          generatedDocumentId={action.generatedDocumentId}
+          onRegenerate={handleGenerateDocument}
+          isRegenerating={isGeneratingDocument}
+        />
+      )}
+
+      {/* ── Anexos: se agregan en BORRADOR/GENERADO; después solo consulta (Corrección para cambios) ── */}
+      <EntityAttachmentsPanel kind="action" id={actionId} editable={EDITABLE_ACTION_STATUSES.includes(action.status)} />
 
       {/* ── Dialog Editar ─────────────────────────────────── */}
       <Dialog open={editOpen} onOpenChange={guardedEditOpenChange}>

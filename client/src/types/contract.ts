@@ -59,6 +59,14 @@ export type ContractDto = {
   updatedAt?: string | null;
 
   rowVersion: string; // si lo envías como base64 desde backend; si no, ajusta
+
+  /** Ya los devuelve el detalle (GET /contracts/{id}). */
+  laborRegimeID?: number | null;
+  laborRegimeName?: string | null;
+  workModalityID?: number | null;
+  workModalityName?: string | null;
+  contractedHours?: number | null;
+  baseSalary?: number | null;
 };
 
 export type ContractsCreateDto = {

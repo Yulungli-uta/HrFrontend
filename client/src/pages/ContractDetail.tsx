@@ -1,10 +1,8 @@
 // src/pages/ContractDetail.tsx
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams, Link } from 'wouter';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import {
   Dialog,
   DialogContent,
@@ -12,37 +10,24 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
-import { Loader2, ArrowLeft, History, CheckCircle2, Clock, XCircle, Edit3, FolderOpen, Lock } from 'lucide-react';
+import { Loader2, ArrowLeft, History, CheckCircle2, Clock, XCircle, Edit3, Lock } from 'lucide-react';
 import { useContractDetail } from '@/hooks/contracts/useContractDetail';
 import { useContractLookups } from '@/hooks/contracts/useContractLookups';
 import { useAuth } from '@/features/auth';
 import { useRefTypesByCategory } from '@/hooks/useRefTypes';
 import { REF_TYPE_CATEGORIES } from '@/features/refTypeCategories';
 import { ContractActions } from '@/components/contracts/ContractActions';
-import { DocumentPreviewPanel } from '@/components/personnelActions/DocumentPreviewPanel';
+import { DocumentPreviewPanel } from '@/components/documents/DocumentPreviewPanel';
+import { SignedDocumentPanel } from '@/components/documents/SignedDocumentPanel';
+import { EntityAttachmentsPanel } from '@/components/documents/EntityAttachmentsPanel';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { useSignedDocumentVersions } from '@/hooks/useSignedDocumentVersions';
+import { SIGNED_STAGE_STATUSES, workflowStatusLabel, workflowStatusTone } from '@/lib/workflowStatus';
 import { ContractDialog } from '@/components/contracts/ContractDialog';
-import {
-  ReusableDocumentManager,
-  type ReusableDocumentManagerHandle,
-} from '@/components/ReusableDocumentManager';
-import {
-  CONTRACT_DIRECTORY_CODE,
-  CONTRACT_ENTITY_TYPE,
-} from '@/features/constants';
+import { ContractDataCard } from '@/components/contracts/ContractDataCard';
+import { ContractPositionSection } from '@/components/contracts/ContractPositionSection';
 import type { ContractStatusHistoryEntry } from '@/types/contractDetail';
 import { formatDateTime } from "@/lib/clock";
-
-const STATUS_BADGE: Record<string, string> = {
-  BORRADOR: 'bg-secondary text-secondary-foreground',
-  GENERADO: 'bg-primary/10 text-primary ',
-  PENDIENTE_FIRMAS: 'bg-warning/10 text-warning ',
-  FIRMADO_CARGADO: 'bg-cat-3/10 text-cat-3 ',
-  FINALIZADO: 'bg-success/10 text-success ',
-  VIGENTE: 'bg-success/10 text-success ',
-  VENCIDO: 'bg-warning/10 text-warning ',
-  RENUNCIA: 'bg-muted text-foreground ',
-  ANULADO: 'bg-destructive/10 text-destructive',
-};
 
 const STATUS_LABEL: Record<string, string> = {
   BORRADOR: 'Borrador',
@@ -55,16 +40,6 @@ const STATUS_LABEL: Record<string, string> = {
   RENUNCIA: 'Renuncia',
   ANULADO: 'Anulado',
 };
-
-function InfoRow({ label, value }: { label: string; value?: string | null | number }) {
-  if (value === undefined || value === null || value === '') return null;
-  return (
-    <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm min-w-0">
-      <span className="text-muted-foreground whitespace-nowrap">{label}</span>
-      <span className="font-medium break-words min-w-0 overflow-hidden">{String(value)}</span>
-    </div>
-  );
-}
 
 function HistoryEntry({ entry }: { entry: ContractStatusHistoryEntry }) {
   const icon =
@@ -106,7 +81,6 @@ export default function ContractDetail() {
   const [historyOpen, setHistoryOpen]   = useState(false);
   const [editOpen, setEditOpen]         = useState(false);
   const [editMode, setEditMode]         = useState<DialogMode>('edit');
-  const docManagerRef = useRef<ReusableDocumentManagerHandle>(null);
 
   const {
     contract,
@@ -183,8 +157,15 @@ export default function ContractDetail() {
     ? (statusById.get(Number(contract.status)) ?? 'BORRADOR')
     : 'BORRADOR';
 
+  // Mismo caché que el panel del firmado: decide qué documento va primero.
+  const signedVersions = useSignedDocumentVersions('contract', contractId, contractId > 0);
+
   // Solo BORRADOR y GENERADO permiten edición de datos
   const isEditable = ['BORRADOR', 'GENERADO'].includes(contractStatusName);
+  // Firmado ya cargado (por versiones; mientras cargan, por estado): se muestra primero.
+  const hasSigned = signedVersions.data
+    ? signedVersions.data.some((v) => v.isCurrent)
+    : SIGNED_STAGE_STATUSES.includes(contractStatusName);
 
   const pdfToShow = generatedPdfBase64 ?? undefined;
   const fileNameToShow = generatedFileName ?? docStatus?.fileName ?? undefined;
@@ -252,9 +233,7 @@ export default function ContractDetail() {
         </div>
 
         <div className="flex items-center gap-3 shrink-0 flex-wrap justify-end">
-          <Badge className={STATUS_BADGE[contractStatusName] ?? 'bg-secondary text-secondary-foreground'}>
-            {STATUS_LABEL[contractStatusName] ?? contractStatusName}
-          </Badge>
+          <StatusBadge label={STATUS_LABEL[contractStatusName] ?? workflowStatusLabel(contractStatusName)} tone={workflowStatusTone(contractStatusName)} />
           {isEditable && (
             <Button
               size="sm"
@@ -277,7 +256,7 @@ export default function ContractDetail() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-sm text-muted-foreground uppercase tracking-wider">
-            Acciones disponibles
+            Acciones del trámite
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -294,109 +273,43 @@ export default function ContractDetail() {
         </CardContent>
       </Card>
 
-      {/* ── Documento generado ────────────────────────────── */}
-      <DocumentPreviewPanel
-        pdfBase64={pdfToShow}
-        fileName={fileNameToShow}
-        generatedDocumentId={docStatus?.generatedDocumentId}
-        onRegenerate={() => generateDocument({ forceRegenerate: true })}
-        isRegenerating={isGeneratingDocument}
-      />
+      {/* ── Documento principal según el momento: el firmado si ya existe; si no, el generado (el que se imprime para firmar) ── */}
+      {hasSigned ? (
+        <SignedDocumentPanel kind="contract" id={contractId} canManage={false} />
+      ) : (
+        <DocumentPreviewPanel
+          pdfBase64={pdfToShow}
+          fileName={fileNameToShow}
+          generatedDocumentId={docStatus?.generatedDocumentId}
+          onRegenerate={() => generateDocument({ forceRegenerate: true })}
+          isRegenerating={isGeneratingDocument}
+        />
+      )}
 
-      {/* ── Información del contrato ──────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="min-w-0">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Datos del Contrato</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <InfoRow label="Código" value={contract.contractCode} />
-            <InfoRow
-              label="Persona"
-              value={peopleById.get(Number(contract.personID)) ?? `ID ${contract.personID}`}
-            />
-            <InfoRow
-              label="Tipo de Contrato"
-              value={typeById.get(Number(contract.contractTypeID)) ?? `ID ${contract.contractTypeID}`}
-            />
-            <Separator className="my-2" />
-            <InfoRow
-              label="Departamento"
-              value={deptById.get(Number(contract.departmentID)) ?? `ID ${contract.departmentID}`}
-            />
-            {contract.jobID != null && (
-              <InfoRow
-                label="Cargo"
-                value={jobById.get(Number(contract.jobID)) ?? `ID ${contract.jobID}`}
-              />
-            )}
-            <Separator className="my-2" />
-            <InfoRow label="Inicio" value={String(contract.startDate).slice(0, 10)} />
-            <InfoRow label="Fin" value={String(contract.endDate).slice(0, 10)} />
-            <InfoRow label="Fecha Autorización" value={contract.authorizationDate?.slice(0, 10)} />
-            <InfoRow
-              label="Estado"
-              value={STATUS_LABEL[contractStatusName] ?? contractStatusName}
-            />
-            <Separator className="my-2" />
-            <InfoRow
-              label="Régimen laboral"
-              value={
-                (contract as any).laborRegimeName
-                ?? ({ 57: "LOSEP", 58: "LOES", 59: "Código Trabajo" } as any)[(contract as any).laborRegimeID]
-                ?? null
-              }
-            />
-            <InfoRow
-              label="Modalidad"
-              value={
-                (contract as any).workModalityName
-                ?? ({ 143: "Medio Día", 144: "Día Completo", 145: "Por Horas" } as any)[(contract as any).workModalityID]
-                ?? null
-              }
-            />
-            <InfoRow
-              label="Horas contratadas"
-              value={(contract as any).contractedHours != null && (contract as any).contractedHours > 0
-                ? `${(contract as any).contractedHours}h`
-                : null}
-            />
-          </CardContent>
-        </Card>
-
-        <Card className="min-w-0">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Estado Documental</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <InfoRow
-              label="Estado"
-              value={docStatus?.documentStatus ?? '—'}
-            />
-            <InfoRow
-              label="Documento generado"
-              value={docStatus?.generatedDocumentId ? `Documento #${docStatus.generatedDocumentId}` : '—'}
-            />
-            <InfoRow
-              label="Archivo firmado"
-              value={docStatus?.storedFileId ? `Archivo #${docStatus.storedFileId}` : '—'}
-            />
-            <InfoRow
-              label="Doc. congelado"
-              value={docStatus?.isDocumentFrozen ? 'Sí' : 'No'}
-            />
-            {docStatus?.fileName && (
-              <div className="text-sm min-w-0">
-                <span className="text-muted-foreground block">Nombre del archivo</span>
-                <span className="font-medium break-all block">{docStatus.fileName}</span>
-              </div>
-            )}
-            <Separator className="my-2" />
-            <InfoRow label="Creado" value={String(contract.createdAt).slice(0, 10)} />
-            <InfoRow label="Actualizado" value={contract.updatedAt ? String(contract.updatedAt).slice(0, 10) : '—'} />
-          </CardContent>
-        </Card>
-      </div>
+      {/* ── Datos del contrato: valor único + puesto (o comparación con el original si es adenda) ── */}
+      <ContractDataCard
+        contract={contract}
+        names={{
+          person: peopleById.get(Number(contract.personID)) ?? `ID ${contract.personID}`,
+          contractType: typeById.get(Number(contract.contractTypeID)) ?? `ID ${contract.contractTypeID}`,
+          laborRegime:
+            contract.laborRegimeName ??
+            ({ 57: 'LOSEP', 58: 'LOES', 59: 'Código Trabajo' } as Record<number, string>)[contract.laborRegimeID ?? 0] ??
+            null,
+          workModality:
+            contract.workModalityName ??
+            ({ 143: 'Medio Día', 144: 'Día Completo', 145: 'Por Horas' } as Record<number, string>)[contract.workModalityID ?? 0] ??
+            null,
+        }}
+      >
+        <ContractPositionSection
+          contract={contract}
+          positionNames={(c) => ({
+            department: deptById.get(Number(c.departmentID)) ?? `ID ${c.departmentID}`,
+            job: c.jobID != null ? (jobById.get(Number(c.jobID)) ?? `ID ${c.jobID}`) : null,
+          })}
+        />
+      </ContractDataCard>
 
       {/* ── Descripción ───────────────────────────────────── */}
       {contract.contractDescription && (
@@ -410,38 +323,19 @@ export default function ContractDetail() {
         </Card>
       )}
 
-      {/* ── Archivos adjuntos ─────────────────────────────── */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-            <FolderOpen className="h-4 w-4" />
-            Archivos adjuntos del contrato
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ReusableDocumentManager
-            ref={docManagerRef}
-            label=""
-            directoryCode={CONTRACT_DIRECTORY_CODE}
-            entityType={CONTRACT_ENTITY_TYPE}
-            entityId={contractId}
-            entityReady={true}
-            relativePath=""
-            accept="*/*"
-            maxSizeMB={20}
-            maxFiles={10}
-            showInternalUploadButton={false}
-            disabled={true}
-            roles={{
-              canUpload: false,
-              canPreview: true,
-              canDownload: true,
-              canDelete: false,
-            }}
-            documentType={{ enabled: false, required: false }}
-          />
-        </CardContent>
-      </Card>
+      {/* ── Documento generado (consulta) una vez firmado ── */}
+      {hasSigned && (
+        <DocumentPreviewPanel
+          pdfBase64={pdfToShow}
+          fileName={fileNameToShow}
+          generatedDocumentId={docStatus?.generatedDocumentId}
+          onRegenerate={() => generateDocument({ forceRegenerate: true })}
+          isRegenerating={isGeneratingDocument}
+        />
+      )}
+
+      {/* ── Anexos: se agregan en BORRADOR/GENERADO; después solo consulta (Corrección para cambios) ── */}
+      <EntityAttachmentsPanel kind="contract" id={contractId} editable={isEditable} />
 
       {/* ── Dialog de edición ────────────────────────────── */}
       <ContractDialog

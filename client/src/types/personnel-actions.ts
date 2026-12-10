@@ -70,6 +70,17 @@ export interface PersonnelActionDetail extends PersonnelActionSummary {
     workplaceName?: string | null;
     /** Lugar de trabajo que quedó como propuesta en la acción anterior del empleado (situación actual). */
     previousWorkplaceName?: string | null;
+    /** Mismos datos que usa el documento generado (BuildActionOverrides) para la situación actual/propuesta. */
+    showProposedSituation?: boolean;
+    previousInstitutionalProcessName?: string | null;
+    previousManagementLevelName?: string | null;
+    institutionalProcessName?: string | null;
+    destinationDepartmentTypeName?: string | null;
+    destinationDepartmentTypeDescription?: string | null;
+    originOccupationalGroupName?: string | null;
+    originGradeName?: string | null;
+    destinationOccupationalGroupName?: string | null;
+    destinationGradeName?: string | null;
     employeeTypeId?: number | null;
     employeeTypeName?: string | null;
 
