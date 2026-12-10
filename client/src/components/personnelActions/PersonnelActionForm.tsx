@@ -112,7 +112,7 @@ const schema = z.object({
   previousRmu: z.coerce.number().optional().nullable(),
   newRmu:      z.coerce.number().optional().nullable(),
   legalBasis:   z.string().max(500, 'No puede exceder 500 caracteres').optional(),
-  reason:       z.string().max(1000, 'No puede exceder 1000 caracteres').optional(),
+  reason:       z.string().max(2000, 'No puede exceder 2000 caracteres').optional(),
   observations: z.string().max(1000, 'No puede exceder 1000 caracteres').optional(),
   // Régimen laboral para nuevo ingreso
   employeeTypeId: z.coerce.number().optional().nullable(),
