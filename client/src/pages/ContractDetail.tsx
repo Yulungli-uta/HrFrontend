@@ -1,6 +1,6 @@
 // src/pages/ContractDetail.tsx
-import { useMemo, useState } from 'react';
-import { useParams, Link } from 'wouter';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useParams, useLocation, useSearch, Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -10,10 +10,12 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
-import { Loader2, ArrowLeft, History, CheckCircle2, Clock, XCircle, Edit3, Lock } from 'lucide-react';
+import { Loader2, ArrowLeft, History, CheckCircle2, Clock, XCircle, Edit3, Lock, CalendarX } from 'lucide-react';
 import { useContractDetail } from '@/hooks/contracts/useContractDetail';
 import { useContractLookups } from '@/hooks/contracts/useContractLookups';
 import { useAuth } from '@/features/auth';
+import { useActionPermission } from '@/hooks/useActionPermission';
+import { ACTION_PERMISSIONS } from '@/features/actionPermissions';
 import { useRefTypesByCategory } from '@/hooks/useRefTypes';
 import { REF_TYPE_CATEGORIES } from '@/features/refTypeCategories';
 import { ContractActions } from '@/components/contracts/ContractActions';
@@ -24,6 +26,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge';
 import { useSignedDocumentVersions } from '@/hooks/useSignedDocumentVersions';
 import { SIGNED_STAGE_STATUSES, workflowStatusLabel, workflowStatusTone } from '@/lib/workflowStatus';
 import { ContractDialog } from '@/components/contracts/ContractDialog';
+import { TerminateEarlyDialog } from '@/components/contracts/TerminateEarlyDialog';
 import { ContractDataCard } from '@/components/contracts/ContractDataCard';
 import { ContractPositionSection } from '@/components/contracts/ContractPositionSection';
 import type { ContractStatusHistoryEntry } from '@/types/contractDetail';
@@ -81,6 +84,11 @@ export default function ContractDetail() {
   const [historyOpen, setHistoryOpen]   = useState(false);
   const [editOpen, setEditOpen]         = useState(false);
   const [editMode, setEditMode]         = useState<DialogMode>('edit');
+  const [terminateOpen, setTerminateOpen] = useState(false);
+  const [, navigate] = useLocation();
+  const search = useSearch();
+  const { can } = useActionPermission();
+  const handledActionRef = useRef<string | null>(null);
 
   const {
     contract,
@@ -167,6 +175,28 @@ export default function ContractDetail() {
     ? signedVersions.data.some((v) => v.isCurrent)
     : SIGNED_STAGE_STATUSES.includes(contractStatusName);
 
+  // Terminar anticipadamente: solo contratos VIGENTES y con el mismo permiso del cambio de estado (CONTRACTS.UPDATE).
+  const canTerminateEarly = contractStatusName === 'VIGENTE' && can(ACTION_PERMISSIONS.CONTRACTS_UPDATE);
+
+  // Enlaces desde el panel de elegibilidad: ?action=terminate abre la terminación y ?action=edit la edición.
+  useEffect(() => {
+    if (!contract) return;
+    const action = new URLSearchParams(search).get('action');
+    if (!action) return;
+    const handledKey = `${contractId}:${action}`;
+    if (handledActionRef.current === handledKey) return;
+    if (action === 'terminate' && canTerminateEarly) {
+      setTerminateOpen(true);
+    } else if (action === 'edit' && isEditable) {
+      setEditMode('edit');
+      setEditOpen(true);
+    } else {
+      return;
+    }
+    handledActionRef.current = handledKey;
+    navigate(`/contracts/${contractId}`, { replace: true });
+  }, [contract, search, contractId, canTerminateEarly, isEditable, navigate]);
+
   const pdfToShow = generatedPdfBase64 ?? undefined;
   const fileNameToShow = generatedFileName ?? docStatus?.fileName ?? undefined;
 
@@ -240,6 +270,11 @@ export default function ContractDetail() {
               onClick={() => { setEditMode('edit'); setEditOpen(true); }}
             >
               <Edit3 className="mr-2 h-4 w-4" /> Editar datos
+            </Button>
+          )}
+          {canTerminateEarly && (
+            <Button variant="outline" size="sm" onClick={() => setTerminateOpen(true)}>
+              <CalendarX className="mr-2 h-4 w-4" /> Terminar anticipadamente
             </Button>
           )}
           <Button
@@ -347,6 +382,17 @@ export default function ContractDetail() {
         mode={editMode}
         setMode={setEditMode}
         selected={contract}
+      />
+
+      {/* ── Dialog Terminación anticipada ────────────────── */}
+      <TerminateEarlyDialog
+        open={terminateOpen}
+        onOpenChange={setTerminateOpen}
+        contractId={contractId}
+        contractCode={contract.contractCode}
+        startDate={contract.startDate}
+        endDate={contract.endDate}
+        onTerminated={invalidate}
       />
 
       {/* ── Dialog Historial ──────────────────────────────── */}

@@ -66,6 +66,8 @@ export function ContractActions({
   const isTerminal = s === 'FINALIZADO' || s === 'ANULADO';
   // Estados sin ningún paso disponible (ni Anular): se informa en vez de dejar el bloque vacío.
   const isClosed = isTerminal || status === 'RENUNCIA' || status === 'VENCIDO';
+  // Un contrato vigente no se anula: se termina anticipadamente o por renuncia (el servidor también lo rechaza).
+  const canCancel = !isClosed && s !== 'VIGENTE';
 
   const openDialog = (type: DialogType) => {
     setComment('');
@@ -145,8 +147,14 @@ export function ContractActions({
           <WorkflowStatusHighlight status={status} hint="Sin acciones pendientes · cambios en Modificar Contratos" />
         )}
 
-        {/* Anular (cualquier estado no terminal) */}
-        {!isClosed && (
+        {s === 'VIGENTE' && (
+          <p className="text-xs text-muted-foreground">
+            Un contrato vigente no se anula: use «Terminar anticipadamente» o la renuncia.
+          </p>
+        )}
+
+        {/* Anular (solo antes de la vigencia) */}
+        {canCancel && (
           <Button
             variant="destructive"
             size="sm"

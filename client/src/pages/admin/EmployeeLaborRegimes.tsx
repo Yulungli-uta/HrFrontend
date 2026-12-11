@@ -7,6 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { useActionPermission } from "@/hooks/useActionPermission";
+import { ACTION_PERMISSIONS } from "@/features/actionPermissions";
 import {
   Dialog,
   DialogContent,
@@ -14,7 +18,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { ScrollText, Plus, Loader2, AlertCircle, XCircle, Star } from "lucide-react";
+import { ScrollText, Plus, Loader2, AlertCircle, XCircle, Star, Lock, LockOpen } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { EmployeeLaborRegimesAPI } from "@/lib/api";
 import type { EmployeeLaborRegimeDto } from "@/lib/api/services/employeeLaborRegimes";
@@ -37,8 +41,15 @@ function formatDate(dateStr?: string | null): string {
   }
 }
 
+/** Mínimo de caracteres del motivo al fijar o quitar la fijación del principal (igual que el backend). */
+const PRINCIPAL_REASON_MIN_LENGTH = 10;
+
+type PrincipalDialog = { regime: EmployeeLaborRegimeDto; mode: "set" | "clear" };
+
 export default function EmployeeLaborRegimesPage() {
   const { toast } = useToast();
+  const { can } = useActionPermission();
+  const canManagePrincipal = can(ACTION_PERMISSIONS.EMPLOYEES_UPDATE);
   const queryClient = useQueryClient();
 
   const [employeeId, setEmployeeId] = useState<number | null>(null);
@@ -46,6 +57,8 @@ export default function EmployeeLaborRegimesPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [closeTarget, setCloseTarget] = useState<EmployeeLaborRegimeDto | null>(null);
   const [closeDate, setCloseDate] = useState(() => todayEcuador());
+  const [principalDialog, setPrincipalDialog] = useState<PrincipalDialog | null>(null);
+  const [principalReason, setPrincipalReason] = useState("");
 
   const { setIsFormDirty, handleOpenChange, close: closeForm, confirmOpen, confirmExit, closeConfirm } =
     useUnsavedChangesGuard(setIsFormOpen);
@@ -103,6 +116,88 @@ export default function EmployeeLaborRegimesPage() {
       });
     },
   });
+
+  const principalMutation = useMutation({
+    mutationFn: async ({ id, mode, reason }: { id: number; mode: "set" | "clear"; reason: string }) => {
+      const res =
+        mode === "set"
+          ? await EmployeeLaborRegimesAPI.setPrincipal(id, { reason })
+          : await EmployeeLaborRegimesAPI.clearPrincipalLock(id, { reason });
+      if (res.status !== "success") throw new Error(res.error?.message || "No se pudo actualizar el régimen principal.");
+      return res;
+    },
+    onSuccess: (_res, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["employee-labor-regimes", employeeId] });
+      toast({
+        title: vars.mode === "set" ? "Régimen fijado como principal" : "Fijación quitada",
+        description:
+          vars.mode === "set"
+            ? "La ficha del empleado reflejará este régimen."
+            : "El principal vuelve a elegirse con la regla automática.",
+      });
+      closePrincipalDialog();
+    },
+    onError: (err: unknown) => {
+      toast({
+        title: "No se pudo actualizar el régimen principal",
+        description: err instanceof Error ? err.message : "Error desconocido.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const openPrincipalDialog = (regime: EmployeeLaborRegimeDto, mode: "set" | "clear") => {
+    setPrincipalReason("");
+    setPrincipalDialog({ regime, mode });
+  };
+  const closePrincipalDialog = () => {
+    setPrincipalDialog(null);
+    setPrincipalReason("");
+  };
+  const principalReasonValid = principalReason.trim().length >= PRINCIPAL_REASON_MIN_LENGTH;
+
+  const renderPrincipalBadges = (r: EmployeeLaborRegimeDto) => (
+    <>
+      {r.isPrincipal && (
+        <StatusBadge tone="primary">
+          <Star className="h-3 w-3" aria-hidden="true" /> Principal
+        </StatusBadge>
+      )}
+      {r.isPrincipalLocked && (
+        <StatusBadge tone="warning" title={r.principalLockReason ?? undefined}>
+          <Lock className="h-3 w-3" aria-hidden="true" /> Fijado por TH
+        </StatusBadge>
+      )}
+    </>
+  );
+
+  const renderRegimeActions = (r: EmployeeLaborRegimeDto) => (
+    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+      {r.isActive && canManagePrincipal && !r.isPrincipalLocked && (
+        <Button variant="outline" size="sm" onClick={() => openPrincipalDialog(r, "set")} className="h-8 px-2">
+          <Star className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+          Fijar como principal
+        </Button>
+      )}
+      {r.isActive && canManagePrincipal && r.isPrincipalLocked && (
+        <Button variant="outline" size="sm" onClick={() => openPrincipalDialog(r, "clear")} className="h-8 px-2">
+          <LockOpen className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+          Quitar fijación
+        </Button>
+      )}
+      {r.isActive && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setCloseTarget(r)}
+          className="h-8 px-2 text-destructive hover:text-destructive hover:bg-destructive/10"
+        >
+          <XCircle className="h-3.5 w-3.5 mr-1" />
+          Cerrar
+        </Button>
+      )}
+    </div>
+  );
 
   return (
     <div className="container mx-auto p-4 sm:p-6 space-y-6">
@@ -163,6 +258,33 @@ export default function EmployeeLaborRegimesPage() {
               </CardContent>
             </Card>
           ) : (
+            <>
+            <ul className="grid gap-3 sm:hidden">
+              {regimes.length === 0 ? (
+                <li className="rounded-lg border bg-card p-4 text-center text-sm text-muted-foreground">
+                  Este empleado no tiene regímenes registrados.
+                </li>
+              ) : (
+                regimes.map((r) => (
+                  <li key={r.id} className="space-y-2 rounded-lg border bg-card p-3 shadow-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{r.laborRegimeName ?? r.laborRegimeId}</span>
+                      {renderPrincipalBadges(r)}
+                      <StatusBadge tone={r.isActive ? "success" : "neutral"}>{r.isActive ? "Activo" : "Cerrado"}</StatusBadge>
+                    </div>
+                    <div className="text-sm">
+                      {r.departmentName ?? "—"}
+                      {r.jobName && <div className="text-xs text-muted-foreground">{r.jobName}</div>}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {r.documentNumber ?? "—"} · {r.documentType} · {formatDate(r.effectiveFrom)}
+                      {r.effectiveTo ? ` → ${formatDate(r.effectiveTo)}` : ""}
+                    </div>
+                    {renderRegimeActions(r)}
+                  </li>
+                ))
+              )}
+            </ul>
             <Card className="hidden sm:block">
               <CardContent className="p-0">
                 <div className="overflow-x-auto">
@@ -191,11 +313,7 @@ export default function EmployeeLaborRegimesPage() {
                             <td className="p-3">
                               <div className="flex items-center gap-2">
                                 <span className="font-medium">{r.laborRegimeName ?? r.laborRegimeId}</span>
-                                {r.isPrincipal && (
-                                  <Badge variant="default" className="flex items-center gap-1 text-xs">
-                                    <Star className="h-3 w-3" /> Principal
-                                  </Badge>
-                                )}
+                                {renderPrincipalBadges(r)}
                               </div>
                               {r.isIndefinite && (
                                 <span className="text-xs text-muted-foreground">Nombramiento</span>
@@ -243,17 +361,7 @@ export default function EmployeeLaborRegimesPage() {
                               </Badge>
                             </td>
                             <td className="p-3 text-right">
-                              {r.isActive && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => setCloseTarget(r)}
-                                  className="h-8 px-2 text-destructive hover:text-destructive hover:bg-destructive/10"
-                                >
-                                  <XCircle className="h-3.5 w-3.5 mr-1" />
-                                  Cerrar
-                                </Button>
-                              )}
+                              {renderRegimeActions(r)}
                             </td>
                           </tr>
                         ))
@@ -263,6 +371,7 @@ export default function EmployeeLaborRegimesPage() {
                 </div>
               </CardContent>
             </Card>
+            </>
           )}
         </>
       )}
@@ -317,6 +426,58 @@ export default function EmployeeLaborRegimesPage() {
             >
               {closeMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
               Cerrar régimen
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Diálogo: fijar como principal / quitar fijación (motivo obligatorio) */}
+      <Dialog open={!!principalDialog} onOpenChange={(open) => !open && closePrincipalDialog()}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {principalDialog?.mode === "set" ? "Fijar como régimen principal" : "Quitar fijación del principal"}
+            </DialogTitle>
+            <DialogDescription>
+              {principalDialog?.mode === "set"
+                ? `${principalDialog?.regime.laborRegimeName ?? "Este régimen"} será el principal y la ficha del empleado lo reflejará, sin importar la regla automática.`
+                : `${principalDialog?.regime.laborRegimeName ?? "Este régimen"} dejará de estar fijado y el principal volverá a elegirse con la regla automática.`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="principalReason">
+              Motivo <span className="text-destructive">*</span>
+            </Label>
+            <Textarea
+              id="principalReason"
+              value={principalReason}
+              onChange={(e) => setPrincipalReason(e.target.value)}
+              rows={3}
+              maxLength={500}
+              placeholder="Explique por qué se realiza este cambio..."
+              className="bg-card"
+            />
+            <p className={`text-xs ${principalReasonValid ? "text-muted-foreground" : "text-destructive"}`}>
+              {principalReason.trim().length}/{PRINCIPAL_REASON_MIN_LENGTH} caracteres como mínimo
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={closePrincipalDialog} disabled={principalMutation.isPending}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={() =>
+                principalDialog &&
+                principalMutation.mutate({
+                  id: principalDialog.regime.id,
+                  mode: principalDialog.mode,
+                  reason: principalReason.trim(),
+                })
+              }
+              disabled={!principalReasonValid || principalMutation.isPending}
+            >
+              {principalMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              {principalDialog?.mode === "set" ? "Fijar como principal" : "Quitar fijación"}
             </Button>
           </div>
         </DialogContent>

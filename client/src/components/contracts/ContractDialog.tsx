@@ -118,6 +118,14 @@ import {
   type RequestPersonItem,
 } from "@/components/contracts/RequestPeoplePicker";
 import { logger } from "@/lib/logger";
+import { useContractEligibility } from "@/hooks/contracts/useContractEligibility";
+import { ContractEligibilityPanel } from "@/components/contracts/ContractEligibilityPanel";
+import {
+  CONTRACT_HOURS_FIELD_ID,
+  extractEligibilityConflict,
+  isEligibilitySatisfied,
+} from "@/components/contracts/contractEligibility.utils";
+import type { ContractEligibilityDto, ContractEligibilityParams } from "@/types/contract";
 
 type DialogMode = "create" | "view" | "edit";
 
@@ -143,6 +151,8 @@ type ContractsCreateDto = {
   contractedHours?: number | null;
   /** true solo desde "Ingresar Histórico": el backend exige fechas anteriores a hoy. */
   isHistoricalEntry?: boolean;
+  /** Justificación (mín. 20 caracteres) cuando el contrato corre en paralelo con otro régimen. */
+  parallelJustification?: string | null;
 };
 
 type ContractsUpdateDto = ContractsCreateDto & {
@@ -407,6 +417,9 @@ export function ContractDialog(props: {
   const [showRequestDocs, setShowRequestDocs] = useState(false);
 
   const [isReservingCode, setIsReservingCode] = useState(false);
+  const [parallelJustification, setParallelJustification] = useState("");
+  // Conflicto de elegibilidad devuelto por el servidor (409) al guardar; se limpia al cambiar los datos.
+  const [eligibilityConflict, setEligibilityConflict] = useState<ContractEligibilityDto | null>(null);
 
   // persona del detalle de solicitud seleccionada para pre-completar el form
   const [selectedRequestPersonId, setSelectedRequestPersonId] = useState<number | null>(null);
@@ -636,6 +649,42 @@ export function ContractDialog(props: {
     staleTime: 60_000,
   });
 
+  // Control de contratos en paralelo/duplicados: al editar solo se evalúa si cambió persona, tipo,
+  // régimen o fechas (igual que el servidor); al crear, cuando ya hay persona, tipo y fechas.
+  const eligibilityParams = useMemo<ContractEligibilityParams | null>(() => {
+    if (!open || isView) return null;
+    if (!form.personID || !form.contractTypeID || !form.startDate || !form.endDate) return null;
+    if (form.endDate < form.startDate) return null;
+    if (!isCreate) {
+      const unchanged =
+        form.personID === (selected?.personID ?? 0) &&
+        form.contractTypeID === (selected?.contractTypeID ?? 0) &&
+        (form.laborRegimeID ?? null) === (selected?.laborRegimeID ?? null) &&
+        form.startDate === (selected?.startDate ?? "").slice(0, 10) &&
+        form.endDate === (selected?.endDate ?? "").slice(0, 10);
+      if (unchanged) return null;
+    }
+    return {
+      personId: form.personID,
+      contractTypeId: form.contractTypeID,
+      startDate: form.startDate,
+      endDate: form.endDate,
+      parentId: form.parentID ?? null,
+      excludeContractId: isCreate ? null : (selectedId ?? null),
+      laborRegimeId: form.laborRegimeID ?? null,
+      contractedHours: form.contractedHours ?? null,
+      isHistoricalEntry: !!maxDate,
+    };
+  }, [open, isView, isCreate, form, selected, selectedId, maxDate]);
+
+  const { eligibility, isChecking: isCheckingEligibility } = useContractEligibility(eligibilityParams);
+  const effectiveEligibility = eligibilityConflict ?? eligibility;
+  const eligibilitySatisfied = isEligibilitySatisfied(effectiveEligibility, parallelJustification);
+
+  const eligibilityKey = eligibilityParams ? JSON.stringify(eligibilityParams) : null;
+  useEffect(() => {
+    setEligibilityConflict(null);
+  }, [eligibilityKey]);
 
   const qPendingCount = useQuery({
     queryKey: ["contract-request-pending-count", certRequestId],
@@ -789,8 +838,11 @@ export function ContractDialog(props: {
   });
 
   const updateMut = useMutation({
-    mutationFn: (dto: ContractsUpdateDto) =>
-      ContractsRHAPI.update(dto.contractID, dto),
+    mutationFn: async (dto: ContractsUpdateDto) => {
+      const res = await ContractsRHAPI.update(dto.contractID, dto);
+      if (res.status !== "success") throw res.error;
+      return res;
+    },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["contracts-rh"] });
 
@@ -811,6 +863,11 @@ export function ContractDialog(props: {
       setMode("view");
     },
     onError: (err: unknown) => {
+      const conflict = extractEligibilityConflict(err);
+      if (conflict) {
+        setEligibilityConflict(conflict);
+        return;
+      }
       toast({
         title: "❌ Error al guardar",
         description: parseApiError(err).message,
@@ -910,8 +967,20 @@ export function ContractDialog(props: {
 
       let newContractId: number | undefined;
       try {
-        const res = await createMut.mutateAsync({ ...form, contractCode: finalContractCode, isHistoricalEntry: !!maxDate });
+        const res = await createMut.mutateAsync({
+          ...form,
+          contractCode: finalContractCode,
+          isHistoricalEntry: !!maxDate,
+          parallelJustification: effectiveEligibility?.requiresJustification ? parallelJustification.trim() : null,
+        });
         if ((res as any).status !== "success") {
+          const conflict = extractEligibilityConflict((res as any).error);
+          if (conflict) {
+            setEligibilityConflict(conflict);
+            setWizardStep(2);
+            dialogContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+            return false;
+          }
           toast({ title: "❌ Error al crear contrato", description: (res as any).error?.message ?? "Error desconocido.", variant: "destructive" });
           return false;
         }
@@ -993,6 +1062,7 @@ export function ContractDialog(props: {
         ...form,
         contractID: selectedId,
         rowVersion: selected?.rowVersion,
+        parallelJustification: effectiveEligibility?.requiresJustification ? parallelJustification.trim() : null,
       };
       try {
         await updateMut.mutateAsync(dto);
@@ -1047,13 +1117,30 @@ export function ContractDialog(props: {
         form.startDate &&
         form.endDate &&
         form.authorityNominatorId &&
-        form.dthDirectorId
+        form.dthDirectorId &&
+        eligibilitySatisfied
       );
     }
     return true;
   }
 
   const isAddendum = !!form.parentID;
+
+  /** Reinicia el formulario como adenda del contrato indicado (mismo arranque que "Nueva adenda" del historial). */
+  function handleCreateAddendumFrom(parentId: number, parentCode: string | null) {
+    isSystemFormUpdateRef.current = false;
+    setMode("create");
+    setWizardStep(1);
+    setValidationErrors([]);
+    setEligibilityConflict(null);
+    setParallelJustification("");
+    setForm({
+      ...buildEmptyForm(initial),
+      personID: form.personID,
+      parentID: parentId,
+      contractCode: parentCode ? `${parentCode}-ADD` : "ADD",
+    });
+  }
 
   return (
     <>
@@ -1700,7 +1787,11 @@ export function ContractDialog(props: {
                             {/* Horas: siempre solo lectura */}
                             <div className="space-y-1">
                               <Label className="text-xs text-muted-foreground">Horas contratadas</Label>
-                              <div className="flex items-center gap-1 h-9 px-3 rounded-md border border-input bg-background text-sm">
+                              <div
+                                id={CONTRACT_HOURS_FIELD_ID}
+                                tabIndex={-1}
+                                className={`flex items-center gap-1 h-9 px-3 rounded-md border border-input bg-background text-sm ${effectiveEligibility?.rule === "REQUIRE_HOURS" ? "ring-2 ring-warning" : ""}`}
+                              >
                                 {form.contractedHours != null && form.contractedHours > 0
                                   ? <><span className="font-medium flex-1">{form.contractedHours}h</span><span className="text-xs text-muted-foreground shrink-0">(auto)</span></>
                                   : <span className="italic text-muted-foreground">No especificadas</span>}
@@ -1824,6 +1915,17 @@ export function ContractDialog(props: {
                         </div>
                       </div>
                     </div>
+
+                    {!isView && (
+                      <ContractEligibilityPanel
+                        eligibility={effectiveEligibility}
+                        isChecking={isCheckingEligibility}
+                        justification={parallelJustification}
+                        onJustificationChange={setParallelJustification}
+                        onCreateAddendum={handleCreateAddendumFrom}
+                        onBeforeNavigate={closeGuarded}
+                      />
+                    )}
 
                     <div>
                       <h3 className="text-sm font-semibold mb-3">
@@ -2187,7 +2289,11 @@ export function ContractDialog(props: {
                         {/* Horas: siempre solo lectura */}
                         <div className="space-y-1">
                           <Label className="text-xs text-muted-foreground">Horas contratadas</Label>
-                          <div className="flex items-center gap-1 h-9 px-3 rounded-md border border-input bg-background text-sm">
+                          <div
+                            id={CONTRACT_HOURS_FIELD_ID}
+                            tabIndex={-1}
+                            className={`flex items-center gap-1 h-9 px-3 rounded-md border border-input bg-background text-sm ${effectiveEligibility?.rule === "REQUIRE_HOURS" ? "ring-2 ring-warning" : ""}`}
+                          >
                             {form.contractedHours != null && form.contractedHours > 0
                               ? <><span className="font-medium flex-1">{form.contractedHours}h</span><span className="text-xs text-muted-foreground shrink-0">(auto)</span></>
                               : <span className="italic text-muted-foreground">No especificadas</span>}
@@ -2450,6 +2556,15 @@ export function ContractDialog(props: {
                       </div>
                     </div>
 
+                    <ContractEligibilityPanel
+                      eligibility={effectiveEligibility}
+                      isChecking={isCheckingEligibility}
+                      justification={parallelJustification}
+                      onJustificationChange={setParallelJustification}
+                      onCreateAddendum={handleCreateAddendumFrom}
+                      onBeforeNavigate={closeGuarded}
+                    />
+
                     <div className="space-y-2">
                       <Label>Estado</Label>
                       {isCreate ? (
@@ -2596,7 +2711,7 @@ export function ContractDialog(props: {
                   ) : (
                     <Button
                       onClick={handleSave}
-                      disabled={createMut.isPending || isReservingCode || (isRootContract && pendingCount !== null && pendingCount <= 0)}
+                      disabled={createMut.isPending || isReservingCode || !eligibilitySatisfied || (isRootContract && pendingCount !== null && pendingCount <= 0)}
                       title={isRootContract && pendingCount === 0 ? "Sin cupo disponible para esta solicitud" : undefined}
                     >
                       {isReservingCode ? (
@@ -2632,7 +2747,7 @@ export function ContractDialog(props: {
                     </Button>
                     <Button
                       onClick={handleSave}
-                      disabled={updateMut.isPending} aria-label="Guardar">
+                      disabled={updateMut.isPending || !eligibilitySatisfied} aria-label="Guardar">
                       {updateMut.isPending ? (
                         <>Guardando...</>
                       ) : (

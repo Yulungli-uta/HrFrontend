@@ -39,6 +39,7 @@ import { useToast } from '@/hooks/use-toast';
 import { usePersonnelActionLookups } from '@/hooks/personnelActions/usePersonnelActionLookups';
 import { EmpleadosAPI, SalaryHistoryAPI /*, DepartmentAuthoritiesAPI */ } from '@/lib/api';
 import { useRefTypesByCategory } from '@/hooks/useRefTypes';
+import { useEmployeeActiveRegimes } from '@/hooks/personnelActions/useEmployeeActiveRegimes';
 import { REF_TYPE_CATEGORIES } from '@/features/refTypeCategories';
 import { PersonSearchCombobox } from './PersonSearchCombobox';
 import { DepartmentSelect } from '@/components/departments/DepartmentSelect';
@@ -116,6 +117,8 @@ const schema = z.object({
   observations: z.string().max(1000, 'No puede exceder 1000 caracteres').optional(),
   // Régimen laboral para nuevo ingreso
   employeeTypeId: z.coerce.number().optional().nullable(),
+  // Régimen al que se aplica el movimiento o la salida (solo si la persona tiene más de un régimen activo)
+  targetLaborRegimeRecordId: z.coerce.number().optional().nullable(),
   // Clasificación de la acción
   swornDeclaration:     z.boolean().default(false),
   possessionEnabled:    z.boolean().default(false),
@@ -368,9 +371,6 @@ export function PersonnelActionForm({
   // true cuando el tipo de acción seleccionado requiere crear usuario (ingreso nuevo)
   const [actionRequiresUserCreation, setActionRequiresUserCreation] = useState(false);
 
-  const { data: contractTypeOptions } = useRefTypesByCategory(REF_TYPE_CATEGORIES.CONTRACT_TYPE, {
-    enabled: actionRequiresUserCreation && personHasNoEmployee,
-  });
   // paso actual del wizard (solo en modo creación)
   const [wizardStep, setWizardStep] = useState(1);
 
@@ -417,6 +417,7 @@ export function PersonnelActionForm({
       managementLevel:      defaultValues?.managementLevel ?? null,
       workplace:            defaultValues?.workplace ?? null,
       employeeTypeId:       defaultValues?.employeeTypeId ?? null,
+      targetLaborRegimeRecordId: defaultValues?.targetLaborRegimeRecordId ?? null,
       ...leaveAndNotificationDefaults(defaultValues),
       dthDirectorId:        defaultValues?.dthDirectorId ?? null,
       authorityNominatorId: defaultValues?.authorityNominatorId ?? null,
@@ -464,6 +465,7 @@ export function PersonnelActionForm({
       managementLevel:      defaultValues.managementLevel ?? null,
       workplace:            defaultValues.workplace ?? null,
       employeeTypeId:       defaultValues.employeeTypeId ?? null,
+      targetLaborRegimeRecordId: defaultValues.targetLaborRegimeRecordId ?? null,
       ...leaveAndNotificationDefaults(defaultValues),
       dthDirectorId:        defaultValues.dthDirectorId ?? null,
       authorityNominatorId: defaultValues.authorityNominatorId ?? null,
@@ -529,6 +531,28 @@ export function PersonnelActionForm({
   // activas (ej. "Licencia"), aparece un segundo desplegable con ellas. El tipo que se guarda es el último elegido.
   const rootTypeOptions = actionTypeOptions.filter(({ item }) => !item.parentTypeId);
   const currentType = actionTypeOptions.find(({ id }) => id === watchedActionTypeId)?.item;
+
+  // Relación laboral (script 97): un ingreso (nombramiento/designación) exige el régimen; un movimiento o una salida
+  // se aplica a un régimen existente y, si la persona tiene más de uno, hay que indicar a cuál.
+  const needsLaborRegime = !!currentType?.createsLaborRelation;
+  const askRegimeForNewEmployee = personHasNoEmployee && actionRequiresUserCreation;
+  const showLaborRegimeSelect = needsLaborRegime || askRegimeForNewEmployee;
+  const { data: contractTypeOptions } = useRefTypesByCategory(REF_TYPE_CATEGORIES.CONTRACT_TYPE, {
+    enabled: showLaborRegimeSelect,
+  });
+  const affectsExistingRegime = !!currentType?.positionEffect || !!currentType?.closesLaborRelation;
+  const { regimes: activeRegimes } = useEmployeeActiveRegimes(
+    watchedEmployeeId,
+    affectsExistingRegime && !needsLaborRegime
+  );
+  const needsTargetRegime = affectsExistingRegime && !needsLaborRegime && activeRegimes.length > 1;
+  // Al cambiar de persona, un régimen elegido que ya no le pertenece se descarta.
+  useEffect(() => {
+    const picked = form.getValues('targetLaborRegimeRecordId');
+    if (picked && activeRegimes.length > 0 && !activeRegimes.some((r) => r.id === picked)) {
+      form.setValue('targetLaborRegimeRecordId', null);
+    }
+  }, [activeRegimes, form]);
   const [pickedGroupId, setPickedGroupId] = useState<number | null>(null);
   const groupId: number | null =
     pickedGroupId ?? (currentType ? (currentType.parentTypeId ?? currentType.personnelActionTypeId) : null);
@@ -708,6 +732,7 @@ export function PersonnelActionForm({
     reason:       values.reason       || null,
     observations: values.observations || null,
     employeeTypeId:       values.employeeTypeId ?? null,
+    targetLaborRegimeRecordId: needsTargetRegime ? (values.targetLaborRegimeRecordId ?? null) : null,
     swornDeclaration:     values.swornDeclaration ?? false,
     possessionEnabled:    values.possessionEnabled ?? false,
     institutionalProcess: values.institutionalProcess ?? null,
@@ -747,6 +772,20 @@ export function PersonnelActionForm({
         form.setError('endDate', { type: 'manual', message: 'Registro histórico: debe ser anterior a hoy.' });
         return;
       }
+    }
+    if (needsLaborRegime && !(values.employeeTypeId ?? 0)) {
+      form.setError('employeeTypeId', {
+        type: 'manual',
+        message: 'Este tipo de acción crea una relación laboral: seleccione el Régimen Laboral.',
+      });
+      return;
+    }
+    if (needsTargetRegime && !(values.targetLaborRegimeRecordId ?? 0)) {
+      form.setError('targetLaborRegimeRecordId', {
+        type: 'manual',
+        message: 'La persona tiene más de un régimen activo: indique a cuál se aplica.',
+      });
+      return;
     }
     if (values.employeeId === 0) {
       const selectedType = actionTypeOptions.find(({ id }) => id === values.actionTypeId)?.item;
@@ -1087,7 +1126,7 @@ export function PersonnelActionForm({
             />
 
             {/* ── Régimen Laboral (solo para nuevo ingreso con creación de usuario) ── */}
-            {personHasNoEmployee && actionRequiresUserCreation && (
+            {showLaborRegimeSelect && (
               <FormField
                 control={form.control}
                 name="employeeTypeId"
@@ -1118,7 +1157,51 @@ export function PersonnelActionForm({
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Determina el régimen bajo el que se creará el empleado y la cuenta institucional.
+                      {askRegimeForNewEmployee
+                        ? 'Determina el régimen bajo el que se creará el empleado y la cuenta institucional.'
+                        : 'Régimen laboral de la relación que crea esta acción.'}
+                    </p>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+
+            {/* ── Régimen al que se aplica (movimiento o salida con más de un régimen activo) ── */}
+            {needsTargetRegime && (
+              <FormField
+                control={form.control}
+                name="targetLaborRegimeRecordId"
+                render={({ field }) => (
+                  <FormItem className="sm:col-span-2">
+                    <FormLabel>
+                      Régimen al que se aplica <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select
+                      disabled={isBusy}
+                      value={field.value ? String(field.value) : ''}
+                      onValueChange={(v) => field.onChange(Number(v))}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Seleccionar régimen…" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {activeRegimes.map((r) => (
+                          <SelectItem key={r.id} value={String(r.id)}>
+                            {[
+                              r.laborRegimeName ?? `Régimen ${r.laborRegimeId}`,
+                              r.jobName ?? 'Sin cargo',
+                              r.documentNumber ?? r.documentType,
+                            ].join(' · ')}
+                            {r.isPrincipal ? ' (Principal)' : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      La persona tiene {activeRegimes.length} regímenes activos: el movimiento o la salida solo afecta al elegido.
                     </p>
                     <FormMessage />
                   </FormItem>

@@ -25,6 +25,7 @@ const EmployeesPage = lazy(() => import("@/pages/Employees"));
 const FacultiesPage = lazy(() => import("@/pages/Faculties"));
 const DepartmentsPage = lazy(() => import("@/pages/Departments"));
 const ContractsPage = lazy(() => import("@/pages/Contracts"));
+const ContractsStartedUnsignedPage = lazy(() => import("@/pages/ContractsStartedUnsigned"));
 const PermissionsPage = lazy(() => import("@/pages/Permissions"));
 const VacationsPage = lazy(() => import("@/pages/Vacations"));
 const VacationBalanceAdjustmentPage = lazy(() => import("@/pages/VacationBalanceAdjustment"));
@@ -405,6 +406,12 @@ export const routes: RouteConfig[] = [
     path: "/contracts/signed-files",
     component: ContractSignedFilesPage,
     requiredPath: "/contracts/signed-files"
+  },
+  {
+    // Menú "Gestion de Contratos" > "Contratos con inicio sin firmado" (script 102; solo lectura). Va antes de "/contracts/:id".
+    path: "/contracts/started-unsigned",
+    component: ContractsStartedUnsignedPage,
+    requiredPath: "/contracts/started-unsigned"
   },
   {
     path: "/contracts/:id",

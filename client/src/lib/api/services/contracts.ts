@@ -20,6 +20,12 @@ import type { ApiResponse } from '../core/fetch';
 import type { StoredFileVersion, ReplaceSignedDocumentRequest, CompleteHistoricalEntryRequest } from '@/types/storedFileVersions';
 import type { PagedRequest, PagedResult } from '../core/pagination';
 import type {
+  ContractEligibilityDto,
+  ContractEligibilityParams,
+  ContractStartedUnsigned,
+  TerminateContractEarlyRequest,
+} from '@/types/contract';
+import type {
   Contract, InsertContract,
 } from '@/shared/schema';
 
@@ -258,6 +264,51 @@ export const ContractsRHAPI = {
     }),
 
   /**
+   * Evalúa si se puede crear/editar/activar un contrato (contratos en paralelo, duplicados,
+   * adendas). No modifica datos. Requiere CONTRACTS.CREATE.
+   */
+  getEligibility: (params: ContractEligibilityParams): Promise<ApiResponse<ContractEligibilityDto>> => {
+    const qs = new URLSearchParams({
+      personId: String(params.personId),
+      contractTypeId: String(params.contractTypeId),
+      startDate: params.startDate,
+      endDate: params.endDate,
+      ...(params.parentId != null ? { parentId: String(params.parentId) } : {}),
+      ...(params.excludeContractId != null ? { excludeContractId: String(params.excludeContractId) } : {}),
+      ...(params.laborRegimeId != null ? { laborRegimeId: String(params.laborRegimeId) } : {}),
+      ...(params.contractedHours != null ? { contractedHours: String(params.contractedHours) } : {}),
+      ...(params.isHistoricalEntry ? { isHistoricalEntry: 'true' } : {}),
+    });
+    return apiFetch<ContractEligibilityDto>(`${CONTRACTS_BASE}/eligibility?${qs.toString()}`);
+  },
+
+  /**
+   * Contratos con fecha de inicio cumplida que siguen en BORRADOR, GENERADO o PENDIENTE_FIRMAS (paginado).
+   * Permiso CONTRACTS.READ.
+   */
+  listStartedUnsigned: (params: PagedRequest): Promise<ApiResponse<PagedResult<ContractStartedUnsigned>>> => {
+    const qs = new URLSearchParams({
+      page: String(params.page),
+      pageSize: String(params.pageSize),
+      ...(params.search?.trim() ? { search: params.search.trim() } : {}),
+    });
+    return apiFetch<PagedResult<ContractStartedUnsigned>>(`${CONTRACTS_BASE}/started-unsigned?${qs.toString()}`);
+  },
+
+  /**
+   * Termina anticipadamente un contrato vigente: acorta su fecha de fin con motivo y comentario.
+   * Mismo permiso que el cambio de estado (CONTRACTS.UPDATE).
+   */
+  terminateEarly: (
+    id: number | string,
+    payload: TerminateContractEarlyRequest
+  ): Promise<ApiResponse<void>> =>
+    apiFetch<void>(`${CONTRACTS_BASE}/${id}/terminate-early`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  /**
    * Corrige el contrato en CUALQUIER estado (a diferencia del PUT normal, solo
    * BORRADOR/GENERADO). Exige motivo y requiere el permiso elevado CONTRACTS.MANAGE.
    */
@@ -370,6 +421,12 @@ export interface PersonnelActionTypeDto {
   numberingResetsYearly?: boolean;
   /** Imprimir la grilla completa de Situación Propuesta en el documento (false = solo el nombre de la acción). */
   showProposedSituation?: boolean;
+  /** El tipo crea una relación laboral (nombramiento, designación): exige el régimen laboral. */
+  createsLaborRelation?: boolean;
+  /** PERMANENT | TEMPORARY | RETURN: el movimiento se aplica a un régimen existente. */
+  positionEffect?: string | null;
+  /** El tipo cierra una relación laboral (renuncia, insubsistencia, separación). */
+  closesLaborRelation?: boolean;
 }
 
 /** Tipo general con sus subtipos; con búsqueda, `children` trae solo los subtipos que coinciden. */

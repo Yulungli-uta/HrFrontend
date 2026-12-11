@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
 import { ContractsRHAPI } from '@/lib/api/services/contracts';
+import { parseApiError } from '@/lib/error-handling';
 import type {
   GenerateContractDocumentResponse,
   ContractDocumentStatusDto,
@@ -110,7 +111,9 @@ export function useContractDetail(contractId: number | null) {
       queryClient.invalidateQueries({ queryKey: ['/api/v1/rh/cv/contract-request'] });
       toast({ title: 'Contrato anulado.' });
     },
-    onError: () => toast({ variant: 'destructive', title: 'Error al anular el contrato.' }),
+    // El servidor rechaza anular un contrato vigente (409) con el motivo: se muestra tal cual.
+    onError: (err: unknown) =>
+      toast({ variant: 'destructive', title: 'No se pudo anular el contrato.', description: parseApiError(err).message }),
   });
 
   const isBusy =

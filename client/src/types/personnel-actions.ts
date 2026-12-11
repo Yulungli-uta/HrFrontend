@@ -83,6 +83,8 @@ export interface PersonnelActionDetail extends PersonnelActionSummary {
     destinationGradeName?: string | null;
     employeeTypeId?: number | null;
     employeeTypeName?: string | null;
+    /** Régimen laboral (registro de HR.tbl_EmployeeLaborRegime) al que se aplica el movimiento o la salida. */
+    targetLaborRegimeRecordId?: number | null;
 
     dthDirectorId?: number | null;
     dthDirectorName?: string | null;
@@ -176,6 +178,8 @@ export interface CreatePersonnelActionRequest {
     contractId?: number | null;
     movementId?: number | null;
     employeeTypeId?: number | null;
+    /** Régimen al que se aplica el movimiento o la salida; obligatorio si la persona tiene más de un régimen activo. */
+    targetLaborRegimeRecordId?: number | null;
 
     swornDeclaration?: boolean | null;
     /** En edición/corrección: ausente conserva lo guardado. */

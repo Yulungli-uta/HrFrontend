@@ -57,6 +57,8 @@ export const REF_TYPE_CATEGORIES = {
   // ── Empleo / contratos ────────────────────────────────────────────────
   CONTRACT_TYPE: "CONTRACT_TYPE",
   CONTRACT_STATUS: "CONTRACT_STATUS",
+  /** Motivo de terminación anticipada de un contrato (Name = código estable, Description = texto) - control de contratos 2026-12-10. */
+  CONTRACT_TERMINATION_REASON: "CONTRACT_TERMINATION_REASON",
   PERSONAL_CONTRACT_TYPE: "PERSONAL_CONTRACT_TYPE",
   JOB_TYPE: "JOB_TYPE",
   LABOR_REGIME: "LABOR_REGIME",
