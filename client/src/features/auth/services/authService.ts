@@ -87,6 +87,14 @@ async function authFetch<T = any>(
   }
 }
 
+/** Error de GET /api/auth/me con el código HTTP (0 = red o tiempo agotado), para decidir si se puede usar un respaldo. */
+export class CurrentUserError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "CurrentUserError";
+  }
+}
+
 /** -------------------------------------------
  * Servicio de autenticación
  * ------------------------------------------- */
@@ -188,13 +196,20 @@ export const authService = {
 
     if (res.status === "error") {
       logger.auth.error("getCurrentUser failed", res.error.code);
-      throw new Error(
-        res.error.message ?? "Error al obtener información del usuario"
+      throw new CurrentUserError(
+        res.error.message ?? "Error al obtener información del usuario",
+        Number(res.error.code) || 0
       );
     }
 
     if (res.data?.success && res.data?.data) {
-      const user: UserSession = res.data.data;
+      // /api/auth/me no trae username ni fullName: se completan para que la sesión cumpla UserSession.
+      const raw = res.data.data;
+      const user: UserSession = {
+        ...raw,
+        username: raw.username ?? raw.email ?? "",
+        fullName: raw.fullName ?? raw.displayName ?? "",
+      };
       const adGroups = tokenService.extractAdGroups(accessToken);
       logger.auth.debug(
         adGroups.length > 0

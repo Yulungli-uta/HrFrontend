@@ -20,7 +20,7 @@ import React, {
   useCallback,
   useRef,
 } from "react";
-import { authService } from "../services/authService";
+import { authService, CurrentUserError } from "../services/authService";
 import { SessionConflictError, type ActiveSessionInfo } from "../services/sessionConflict";
 import { SessionConflictDialog } from "../components/SessionConflictDialog";
 import { tokenService } from "../services/tokenService";
@@ -778,8 +778,22 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         tokenService.setTokens(pair);
         tokensStored = true;
 
+        // La sesión se resuelve siempre vía /api/auth/me, igual que el login local y refreshAuth: es la única
+        // respuesta que trae los permisos de acción (actionPermissions) y los perfiles. Los datos del aviso
+        // (wsData) quedan solo como respaldo si /me falla, para no bloquear el ingreso.
         let session: UserSession;
-        if (delivery.wsData) {
+        const settledBeforeMe = azureLoginSettledRef.current;
+        try {
+          session = await authService.getCurrentUser(pair.accessToken);
+        } catch (meError) {
+          // Respaldo solo ante fallos de red o del servidor (0 o 5xx); un 401/403/404 es un problema de
+          // cuenta o de sesión y debe cortar el ingreso (el catch general limpia los tokens).
+          const status = meError instanceof CurrentUserError ? meError.status : 0;
+          if (!delivery.wsData || (status > 0 && status < 500)) throw meError;
+          logger.auth.error(
+            "No se pudo obtener /api/auth/me tras el login Office 365; se usa el aviso sin permisos de acción.",
+            meError instanceof Error ? meError.message : "unknown"
+          );
           const data = delivery.wsData as Record<string, any>;
           const adGroups = tokenService.extractAdGroups(pair.accessToken);
           if (adGroups.length === 0) logAuth("[AUTH-AD] No hay grupos AD en el JWT de notificación");
@@ -794,10 +808,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             roles: data.roles ?? [],
             adGroups,
           };
-        } else {
-          // Sin datos de usuario en el aviso (BroadcastChannel/reclamo): se resuelve vía /api/auth/me,
-          // igual que el login local y refreshAuth. getCurrentUser ya incluye los grupos AD del JWT.
-          session = await authService.getCurrentUser(pair.accessToken);
+        }
+
+        // El usuario canceló (o venció el tiempo) mientras se consultaba /me: no se inicia la sesión.
+        if (!settledBeforeMe && azureLoginSettledRef.current) {
+          tokenService.clearTokens();
+          tokensStored = false;
+          return;
         }
 
         await doLoginStateRef.current(session, true);
