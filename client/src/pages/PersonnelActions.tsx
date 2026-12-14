@@ -50,6 +50,7 @@ const STATUS_OPTIONS = [
   { value: 'PENDIENTE_FIRMAS', label: 'Pendiente de Firmas' },
   { value: 'FIRMADO_CARGADO', label: 'Firmado Cargado' },
   { value: 'FINALIZADO', label: 'Finalizado' },
+  { value: 'VIGENTE', label: 'Vigente' },
   { value: 'ANULADO', label: 'Anulado' },
 ];
 
