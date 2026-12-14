@@ -108,8 +108,8 @@ const educationLevelFormSchema = z.object({
     if (data.endDate && new Date(data.startDate) > new Date(data.endDate)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ["startDate"],
-        message: "La fecha de inicio no puede ser mayor a la fecha de finalización",
+        path: ["endDate"],
+        message: "La fecha de finalización no puede ser anterior a la fecha de inicio",
       });
     }
   }
@@ -650,7 +650,12 @@ export default function EducationLevelForm({
               <FormItem>
                 <FormLabel>Fecha de registro SENESCYT (opcional)</FormLabel>
                 <FormControl>
-                  <Input {...field} type="date" disabled={saving || registrationDateLocked} />
+                  <Input
+                    {...field}
+                    type="date"
+                    min={form.watch("senescytGraduationDate") || undefined}
+                    disabled={saving || registrationDateLocked}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -714,7 +719,7 @@ export default function EducationLevelForm({
               <FormItem>
                 <FormLabel>Fecha de inicio (opcional)</FormLabel>
                 <FormControl>
-                  <Input {...field} type="date" />
+                  <Input {...field} type="date" max={form.watch("endDate") || undefined} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -729,7 +734,7 @@ export default function EducationLevelForm({
               <FormItem>
                 <FormLabel>Fecha de finalización (opcional)</FormLabel>
                 <FormControl>
-                  <Input {...field} type="date" />
+                  <Input {...field} type="date" min={form.watch("startDate") || undefined} />
                 </FormControl>
                 <FormMessage />
               </FormItem>

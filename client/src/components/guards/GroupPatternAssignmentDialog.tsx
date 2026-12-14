@@ -15,6 +15,7 @@ import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { UnsavedChangesDialog } from '@/components/ui/UnsavedChangesDialog';
 import type { LocationGroupDetailDto, RotationPatternDto, RotationPatternDetailDto, GuardGroupRotationPatternDto } from '@/types/guards';
 import { addMonths, todayEcuador } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 const today = todayEcuador();
 
@@ -90,6 +91,9 @@ export function GroupPatternAssignmentDialog({ open, group, onClose }: Props) {
   const activePattern = currentPatterns.find(p => p.isActive);
   const selectedPattern = patterns.find(p => String(p.patternId) === form.patternId) ?? null;
   const requiresSundayAnchor = selectedPattern?.cycleDays === 7;
+  const cycleRangeError = requiresSundayAnchor
+    ? null
+    : dateRangeError(form.startCycleDate, form.validFrom, { fromLabel: 'Inicio de ciclo', toLabel: 'Válido desde' });
 
   // El patrón se configura con "Día 1 = Domingo" (dayOrderLabel). Para que eso sea cierto, el
   // inicio de ciclo de un patrón de 7 días tiene que caer siempre en domingo — se calcula solo,
@@ -130,7 +134,7 @@ export function GroupPatternAssignmentDialog({ open, group, onClose }: Props) {
   };
 
   const handleAssign = () => {
-    if (!group || !form.patternId || !form.startCycleDate || !form.validFrom) return;
+    if (!group || !form.patternId || !form.startCycleDate || !form.validFrom || cycleRangeError) return;
     const notes = form.notes.trim().replace(/\s+/g, ' ');
     const dto = {
       patternId: Number(form.patternId),
@@ -273,6 +277,7 @@ export function GroupPatternAssignmentDialog({ open, group, onClose }: Props) {
               <Label className="text-xs">Inicio de ciclo *</Label>
               <Input
                 type="date" className="h-8 text-sm mt-1"
+                max={requiresSundayAnchor ? undefined : form.validFrom || undefined}
                 value={form.startCycleDate}
                 disabled={requiresSundayAnchor}
                 onChange={e => { setForm(f => ({ ...f, startCycleDate: e.target.value })); setIsFormDirty(true); }}
@@ -282,6 +287,7 @@ export function GroupPatternAssignmentDialog({ open, group, onClose }: Props) {
                   ? 'Calculado automáticamente en domingo, para respetar los días configurados en el patrón (Día 1 = Domingo)'
                   : 'Fecha desde la cual contar el ciclo'}
               </p>
+              {cycleRangeError && <p role="alert" className="text-xs text-destructive mt-0.5">{cycleRangeError}</p>}
             </div>
             <div>
               <Label className="text-xs">Válido desde *</Label>
@@ -320,7 +326,7 @@ export function GroupPatternAssignmentDialog({ open, group, onClose }: Props) {
           <Button variant="outline" onClick={close} disabled={isSaving}>Cancelar</Button>
           <Button
             onClick={handleAssign}
-            disabled={isSaving || !form.patternId || !form.startCycleDate || !form.validFrom}
+            disabled={isSaving || !form.patternId || !form.startCycleDate || !form.validFrom || !!cycleRangeError}
           >
             {assign.isPending || update.isPending
               ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-2" />{editingId !== null ? 'Guardando…' : 'Asignando…'}</>

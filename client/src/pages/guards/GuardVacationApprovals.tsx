@@ -214,7 +214,7 @@ export default function GuardVacationApprovalsPage() {
     status: planStatus || undefined,
     startDate: planFrom || undefined,
     endDate: planTo || undefined,
-  });
+  }, !planRangeError);
 
   // ── Filtros: Solicitudes ──
   const [reqStatus, setReqStatus] = useState('');
@@ -225,7 +225,7 @@ export default function GuardVacationApprovalsPage() {
     status: reqStatus || undefined,
     startDate: reqFrom || undefined,
     endDate: reqTo || undefined,
-  });
+  }, !reqRangeError);
 
   const planMutations    = useVacationPlanMutations();
   const requestMutations = useVacationRequestMutations();
@@ -283,12 +283,12 @@ export default function GuardVacationApprovalsPage() {
           </div>
           <div>
             <Label className="text-xs">Desde</Label>
-            <Input type="date" className="h-9" value={planFrom} onChange={e => setPlanFrom(e.target.value)} />
+            <Input type="date" className="h-9" max={planTo || undefined} value={planFrom} onChange={e => setPlanFrom(e.target.value)} />
           </div>
           <div>
             <Label className="text-xs">Hasta</Label>
             <Input type="date" className="h-9" value={planTo} min={planFrom || undefined} onChange={e => setPlanTo(e.target.value)} />
-            {planRangeError && <p className="text-xs text-destructive mt-1">{planRangeError}</p>}
+            {planRangeError && <p role="alert" className="text-xs text-destructive mt-1">{planRangeError}</p>}
           </div>
         </div>
 
@@ -391,12 +391,12 @@ export default function GuardVacationApprovalsPage() {
           </div>
           <div>
             <Label className="text-xs">Desde</Label>
-            <Input type="date" className="h-9" value={reqFrom} onChange={e => setReqFrom(e.target.value)} />
+            <Input type="date" className="h-9" max={reqTo || undefined} value={reqFrom} onChange={e => setReqFrom(e.target.value)} />
           </div>
           <div>
             <Label className="text-xs">Hasta</Label>
             <Input type="date" className="h-9" value={reqTo} min={reqFrom || undefined} onChange={e => setReqTo(e.target.value)} />
-            {reqRangeError && <p className="text-xs text-destructive mt-1">{reqRangeError}</p>}
+            {reqRangeError && <p role="alert" className="text-xs text-destructive mt-1">{reqRangeError}</p>}
           </div>
         </div>
 

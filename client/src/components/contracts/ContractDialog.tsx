@@ -107,6 +107,7 @@ import { getEntityId, getEntityLabel } from "@/utils/options";
 
 import { useToast } from "@/hooks/use-toast";
 import { parseApiError } from "@/lib/error-handling";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 import { useContractWorkflow } from "@/hooks/contracts/useContractWorkflow";
 import { useContractDetail } from "@/hooks/contracts/useContractDetail";
 import { ContractHistory } from "@/components/contracts/ContractHistory";
@@ -894,15 +895,8 @@ export function ContractDialog(props: {
     if (!form.endDate)
       errors.push("La fecha de fin es obligatoria");
 
-    if (form.startDate && form.endDate) {
-      const start = new Date(form.startDate);
-      const end = new Date(form.endDate);
-      if (start.getTime() > end.getTime()) {
-        errors.push(
-          "La fecha de inicio no puede ser posterior a la fecha de fin"
-        );
-      }
-    }
+    // Rango invertido: mismo texto arriba (visible tras el scroll) y bajo "Fecha de Fin".
+    if (dateRangeMsg) errors.push(dateRangeMsg);
 
     // Registro histórico: el atributo `max` del <input type=date> no bloquea un valor
     // ya asignado (texto pegado, escritura manual) — hay que revalidar aquí antes de enviar.
@@ -928,7 +922,7 @@ export function ContractDialog(props: {
     if (errors.length > 0) {
       setValidationErrors(errors);
       if (isCreate) {
-        setWizardStep(docChecklistErrors.length > 0 ? 3 : 1);
+        setWizardStep(docChecklistErrors.length > 0 ? 3 : dateRangeMsg ? 2 : 1);
       } else {
         setActiveTab("info");
       }
@@ -1094,6 +1088,13 @@ export function ContractDialog(props: {
     }
   }
 
+  const dateRangeMsg = dateRangeError(form.startDate, form.endDate, {
+    fromLabel: "Fecha de Inicio",
+    toLabel: "Fecha de Fin",
+  });
+  // Límite superior del inicio: el más restrictivo entre el tope histórico y la fecha de fin.
+  const startMax = form.endDate && (!maxDate || form.endDate < maxDate) ? form.endDate : maxDate;
+
   function canProceedStep(step: number): boolean {
     if (step === 1) {
       // 2026-08-06: laborRegimeID ya se marcaba obligatorio con asterisco rojo
@@ -1116,6 +1117,7 @@ export function ContractDialog(props: {
         form.contractCode &&
         form.startDate &&
         form.endDate &&
+        !dateRangeMsg &&
         form.authorityNominatorId &&
         form.dthDirectorId &&
         eligibilitySatisfied
@@ -1887,6 +1889,7 @@ export function ContractDialog(props: {
                             id="startDate"
                             type="date"
                             value={form.startDate}
+                            max={form.endDate || undefined}
                             disabled={isView}
                             onChange={(e) =>
                               setForm((f) => ({
@@ -1912,6 +1915,7 @@ export function ContractDialog(props: {
                               }))
                             }
                           />
+                          {dateRangeMsg && <p className="text-xs text-destructive">{dateRangeMsg}</p>}
                         </div>
                       </div>
                     </div>
@@ -2522,7 +2526,7 @@ export function ContractDialog(props: {
                           id="wizard-start"
                           type="date"
                           value={form.startDate}
-                          max={maxDate}
+                          max={startMax}
                           onChange={(e) =>
                             setForm((f) => ({
                               ...f,
@@ -2553,6 +2557,7 @@ export function ContractDialog(props: {
                         {maxDate && (
                           <p className="text-xs text-muted-foreground">Registro histórico: debe ser anterior a hoy.</p>
                         )}
+                        {dateRangeMsg && <p className="text-xs text-destructive">{dateRangeMsg}</p>}
                       </div>
                     </div>
 

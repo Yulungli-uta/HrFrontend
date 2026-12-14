@@ -30,6 +30,7 @@ import { parseApiError } from "@/lib/error-handling";
 import { getServerErrorMessage } from "@/lib/api/utils/error-handling";
 import { logger } from "@/lib/logger";
 import { todayEcuador } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 // =========================
 // Utilidades y constantes
@@ -93,7 +94,13 @@ function RangeQueryModal({ employeeId }: { employeeId: number }) {
   const [queryResults, setQueryResults] = useState<AttendancePunch[]>([]);
   const [isQuerying, setIsQuerying] = useState(false);
 
+  const rangeError = dateRangeError(startDate, endDate, { fromLabel: "Fecha de inicio", toLabel: "Fecha de fin" });
+
   const handleQuery = async () => {
+    if (rangeError) {
+      toast({ title: "Rango inválido", description: rangeError, variant: "destructive" });
+      return;
+    }
     if (!startDate || !endDate) {
       toast({
         title: "Fechas requeridas",
@@ -105,13 +112,11 @@ function RangeQueryModal({ employeeId }: { employeeId: number }) {
 
     setIsQuerying(true);
     try {
-      const adjustedEndDate = new Date(endDate);
-      adjustedEndDate.setHours(23, 59, 59, 999);
-
+      // El backend recibe DateTime sin zona y lo compara con la hora local (Ecuador) de las marcaciones.
       const response = await MarcacionesEspecializadasAPI.getPunchesByEmployeeAndDateRange(
         employeeId,
-        new Date(startDate).toISOString(),
-        adjustedEndDate.toISOString()
+        `${startDate}T00:00:00`,
+        `${endDate}T23:59:59.999`
       );
 
       if (response.status === "error") throw new Error(response.error.message);
@@ -171,10 +176,11 @@ function RangeQueryModal({ employeeId }: { employeeId: number }) {
               min={startDate}
               max={todayEcuador()}
             />
+            {rangeError && <p role="alert" className="text-xs text-destructive">{rangeError}</p>}
           </div>
         </div>
 
-        <Button onClick={handleQuery} disabled={isQuerying || !startDate || !endDate} className="w-full">
+        <Button onClick={handleQuery} disabled={isQuerying || !startDate || !endDate || !!rangeError} className="w-full">
           {isQuerying ? "Buscando..." : "Buscar Marcaciones"}
         </Button>
 

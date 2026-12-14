@@ -10,6 +10,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { DepartmentSelect } from "@/components/departments/DepartmentSelect";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 import type { ContractRequestCreate } from "@/types/contractRequest";
 import type { SelectItem as CatalogItem } from "@/services/contractRequest/contractRequestService";
@@ -34,6 +35,11 @@ export function ContractRequestForm({
   disabled,
   hideStatus,
 }: Props) {
+  const periodError = dateRangeError(value.startDate, value.endDate, {
+    fromLabel: "Fecha inicio del período",
+    toLabel: "Fecha fin del período",
+  });
+
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
       <div>
@@ -123,6 +129,7 @@ export function ContractRequestForm({
         <Input
           type="date"
           value={value.startDate ?? ""}
+          max={value.endDate || undefined}
           disabled={disabled}
           onChange={(e) => onChange({ ...value, startDate: e.target.value || null })}
         />
@@ -133,12 +140,11 @@ export function ContractRequestForm({
         <Input
           type="date"
           value={value.endDate ?? ""}
+          min={value.startDate || undefined}
           disabled={disabled}
           onChange={(e) => onChange({ ...value, endDate: e.target.value || null })}
         />
-        {value.startDate && value.endDate && value.endDate < value.startDate && (
-          <p className="text-xs text-destructive mt-1">La fecha fin debe ser mayor o igual a la fecha inicio.</p>
-        )}
+        {periodError && <p className="text-xs text-destructive mt-1">{periodError}</p>}
       </div>
 
       <div className="md:col-span-2">

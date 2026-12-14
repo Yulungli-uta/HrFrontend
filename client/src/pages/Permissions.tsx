@@ -46,6 +46,7 @@ import {
 } from "@/features/constants";
 import { logger } from "@/lib/logger";
 import { formatDate } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 // Turn on logs by setting VITE_DEBUG_AUTH=true in .env
 const DEBUG = import.meta.env.VITE_DEBUG_AUTH === "true";
@@ -335,6 +336,7 @@ export default function PermissionsPage() {
   const [typeFilter, setTypeFilter] = useState<string>("ALL");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
+  const rangeError = dateRangeError(dateFrom, dateTo);
 
   // Paginación en cliente (esta pantalla es autoservicio: siempre trae el historial
   // completo del empleado autenticado, no el listado global) — se ordena por fecha
@@ -567,12 +569,12 @@ export default function PermissionsPage() {
         if (String(p?.status ?? "") !== statusFilter) return false;
       }
 
-      if ((dateFrom || dateTo) && !dateInRange(start, dateFrom, dateTo)) return false;
+      if (!rangeError && (dateFrom || dateTo) && !dateInRange(start, dateFrom, dateTo)) return false;
 
       if (!q) return true;
       return id.includes(q) || typeName.includes(q) || status.includes(q);
     });
-  }, [permissions, search, yearFilter, currentYear, typeFilter, statusFilter, dateFrom, dateTo, typeNameById]);
+  }, [permissions, search, yearFilter, currentYear, typeFilter, statusFilter, dateFrom, dateTo, rangeError, typeNameById]);
 
   const filteredVacations = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -592,12 +594,12 @@ export default function PermissionsPage() {
         if (String(v?.status ?? "") !== statusFilter) return false;
       }
 
-      if ((dateFrom || dateTo) && !dateInRange(start, dateFrom, dateTo)) return false;
+      if (!rangeError && (dateFrom || dateTo) && !dateInRange(start, dateFrom, dateTo)) return false;
 
       if (!q) return true;
       return id.includes(q) || status.includes(q);
     });
-  }, [vacations, search, yearFilter, currentYear, statusFilter, dateFrom, dateTo]);
+  }, [vacations, search, yearFilter, currentYear, statusFilter, dateFrom, dateTo, rangeError]);
 
   const getRegisteredAt = (r: any) =>
     new Date(r?.createdAt ?? r?.CreatedAt ?? r?.startDate ?? r?.StartDate ?? 0).getTime();
@@ -877,12 +879,13 @@ export default function PermissionsPage() {
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Desde</label>
-              <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+              <Input type="date" max={dateTo || undefined} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Hasta</label>
-              <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+              <Input type="date" min={dateFrom || undefined} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+              {rangeError && <p role="alert" className="mt-1 text-xs text-destructive">{rangeError}</p>}
             </div>
 
             <div className="flex items-end">

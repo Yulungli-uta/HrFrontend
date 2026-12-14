@@ -1,3 +1,4 @@
+import { nowEcuadorLocalInput } from "@/lib/clock";
 import type {
   ProcessHierarchy,
   DocumentRule,
@@ -235,7 +236,7 @@ export class ApiDocflowService implements IDocflowService {
       description: data.description || null,
       isActive: data.isActive ?? true,
       createdBy: null,
-      createdAt: new Date().toISOString(),
+      createdAt: nowEcuadorLocalInput(), // hora de Ecuador sin zona, como las que devuelve el servidor
       updatedBy: null,
       updatedAt: null,
       children: [],
@@ -429,7 +430,7 @@ export class ApiDocflowService implements IDocflowService {
       comments: data.comments || null,
       assignedToUserId: data.assignedToUserId || null,
       createdBy: null,
-      createdAt: new Date().toISOString(),
+      createdAt: nowEcuadorLocalInput(), // hora de Ecuador sin zona, como las que devuelve el servidor
     };
 
     const existingMovements = this.cache.movements.get(instanceId) || [];

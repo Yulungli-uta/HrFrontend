@@ -75,7 +75,8 @@ export default function EmployeeAvailabilityPage() {
     reason: '',
   });
 
-  const { data: resp, isLoading, isFetching, refetch, infinite } = useAvailabilityBlocksPaged(filter, page, pageSize, true);
+  const filterRangeError = dateRangeError(filter.startDate, filter.endDate);
+  const { data: resp, isLoading, isFetching, refetch, infinite } = useAvailabilityBlocksPaged(filter, page, pageSize, !filterRangeError);
   const { data: blockSourceTypesData } = useGuardRefTypes(REF_TYPE_CATEGORIES.GUARD_BLOCK_SOURCE);
   const { createManual, syncPermissions, syncVacations } = useAvailabilityMutations();
 
@@ -91,7 +92,6 @@ export default function EmployeeAvailabilityPage() {
   // "Hasta" no puede ser anterior a "Desde" (bloqueo: el fin debe ser posterior al inicio).
   const manualRangeError = dateRangeError(manualForm.startDateTime, manualForm.endDateTime, { strict: true, fromLabel: 'Inicio', toLabel: 'Fin' });
   const syncRangeError = dateRangeError(syncDateRange.startDate, syncDateRange.endDate);
-  const filterRangeError = dateRangeError(filter.startDate, filter.endDate);
 
   const handleManualCreate = () => {
     if (!manualForm.employeeId || !manualForm.sourceTypeId || !manualForm.startDateTime || !manualForm.endDateTime) return;
@@ -170,12 +170,12 @@ export default function EmployeeAvailabilityPage() {
             </div>
             <div>
               <Label className="text-xs">Desde</Label>
-              <Input type="date" value={filter.startDate ?? ''} onChange={e => updateFilter(f => ({ ...f, startDate: e.target.value }))} />
+              <Input type="date" max={filter.endDate || undefined} value={filter.startDate ?? ''} onChange={e => updateFilter(f => ({ ...f, startDate: e.target.value }))} />
             </div>
             <div>
               <Label className="text-xs">Hasta</Label>
               <Input type="date" value={filter.endDate ?? ''} min={filter.startDate || undefined} onChange={e => updateFilter(f => ({ ...f, endDate: e.target.value }))} />
-              {filterRangeError && <p className="text-xs text-destructive mt-1">{filterRangeError}</p>}
+              {filterRangeError && <p role="alert" className="text-xs text-destructive mt-1">{filterRangeError}</p>}
             </div>
             <div>
               <Label className="text-xs">Fuente</Label>

@@ -596,7 +596,7 @@ export function ResearchProjectForm({ open, onOpenChange, projectId }: ResearchP
                                   name={`${base}.endDate`}
                                   render={({ field: f }) => (
                                     <FormItem className="space-y-1">
-                                      <FormControl><Input {...f} type="date" className="h-9 px-2" min={bounds.min} max={bounds.max} /></FormControl>
+                                      <FormControl><Input {...f} type="date" className="h-9 px-2" min={p?.startDate && (!bounds.min || p.startDate > bounds.min) ? p.startDate : bounds.min} max={bounds.max} /></FormControl>
                                       <FormMessage className="text-xs" />
                                     </FormItem>
                                   )}

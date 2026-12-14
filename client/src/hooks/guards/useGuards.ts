@@ -139,7 +139,8 @@ export function useAllChangesPaged(
   page: number,
   pageSize: number,
   status?: string,
-  filters?: { employeeId?: number; groupId?: number; changeType?: string; fromDate?: string; toDate?: string; search?: string }
+  filters?: { employeeId?: number; groupId?: number; changeType?: string; fromDate?: string; toDate?: string; search?: string },
+  enabled = true
 ) {
   const filterKey = [
     status ?? '',
@@ -151,13 +152,14 @@ export function useAllChangesPaged(
     queryKey: [...GUARD_KEYS.pendingChanges, 'all', ...filterKey],
     fetchPage: (pg, size) => GuardShiftChangesAPI.getAllPaged({ page: pg, pageSize: size, status, ...filters }),
     pageSize,
+    enabled,
     staleTime: 30_000,
   });
   const query = useQuery({
     queryKey: [...GUARD_KEYS.pendingChanges, 'all', 'paged', page, pageSize, ...filterKey],
     queryFn: () => GuardShiftChangesAPI.getAllPaged({ page, pageSize, status, ...filters }),
     staleTime: 30_000,
-    enabled: !mobile.active,
+    enabled: enabled && !mobile.active,
   });
   return { ...withMobileList(query, mobile, 'api'), infinite: mobile.infinite };
 }
@@ -204,24 +206,28 @@ export function useSpecialRulesPaged(initialPageSize = 20) {
 
 export function useVacationPlansPaged(
   initialPageSize = 20,
-  filters?: { year?: number; status?: string; employeeId?: number; startDate?: string; endDate?: string }
+  filters?: { year?: number; status?: string; employeeId?: number; startDate?: string; endDate?: string },
+  enabled = true
 ) {
   return usePaged<import('@/types/guards').GuardVacationPlanDto>({
     queryKey: [...GUARD_KEYS.vacationPlans, 'paged', filters ?? {}],
     queryFn: (params) => GuardVacationPlansAPI.listPaged(params, filters),
     initialPageSize,
+    enabled,
     staleTime: 60_000,
   });
 }
 
 export function useVacationRequestsPaged(
   initialPageSize = 20,
-  filters?: { status?: string; employeeId?: number; startDate?: string; endDate?: string }
+  filters?: { status?: string; employeeId?: number; startDate?: string; endDate?: string },
+  enabled = true
 ) {
   return usePaged<import('@/types/guards').GuardVacationRequestDto>({
     queryKey: [...GUARD_KEYS.vacationRequests, 'paged', filters ?? {}],
     queryFn: (params) => GuardVacationRequestsAPI.listPaged(params, filters),
     initialPageSize,
+    enabled,
     staleTime: 30_000,
   });
 }

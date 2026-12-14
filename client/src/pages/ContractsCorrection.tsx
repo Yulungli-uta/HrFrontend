@@ -48,6 +48,7 @@ import { usePaged } from '@/hooks/pagination/usePaged';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useToast } from '@/hooks/use-toast';
 import { parseApiError } from '@/lib/error-handling';
+import { dateRangeError } from '@/lib/dateRangeValidation';
 
 const STATUS_BADGE: Record<string, string> = {
   BORRADOR: 'bg-secondary text-secondary-foreground',
@@ -102,6 +103,9 @@ export default function ContractsCorrection() {
     }
   });
 
+  const filterRangeMsg = dateRangeError(dateFromInput, dateToInput, { fromLabel: 'Inicio desde', toLabel: 'Inicio hasta' });
+  const editRangeMsg = dateRangeError(startDate, endDate, { fromLabel: 'Fecha inicio', toLabel: 'Fecha fin' });
+
   const {
     items,
     isLoading: isSearching,
@@ -130,7 +134,7 @@ export default function ContractsCorrection() {
         departmentId: filterDepartmentId ?? undefined,
       }),
     initialPageSize: 20,
-    enabled: !selected && hasSearched,
+    enabled: !selected && hasSearched && !filterRangeMsg,
   });
 
   const handleSearchClick = () => {
@@ -245,7 +249,7 @@ export default function ContractsCorrection() {
     },
   });
 
-  const canSubmit = reason.trim().length >= 5 && !correctMutation.isPending;
+  const canSubmit = reason.trim().length >= 5 && !editRangeMsg && !correctMutation.isPending;
 
   const stepLabel = !selected
     ? 'Paso 1 de 3 — Filtra y busca el contrato.'
@@ -332,14 +336,15 @@ export default function ContractsCorrection() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">Inicio desde</Label>
-                  <Input type="date" value={dateFromInput} onChange={(e) => setDateFromInput(e.target.value)} />
+                  <Input type="date" value={dateFromInput} onChange={(e) => setDateFromInput(e.target.value)} max={dateToInput || undefined} />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">Inicio hasta</Label>
                   <Input type="date" value={dateToInput} onChange={(e) => setDateToInput(e.target.value)} min={dateFromInput || undefined} />
+                  {filterRangeMsg && <p className="text-xs text-destructive">{filterRangeMsg}</p>}
                 </div>
                 <div className="flex items-end">
-                  <Button className="w-full" onClick={handleSearchClick}>
+                  <Button className="w-full" onClick={handleSearchClick} disabled={!!filterRangeMsg}>
                     <Search className="mr-2 h-4 w-4" /> Buscar
                   </Button>
                 </div>
@@ -526,6 +531,7 @@ export default function ContractsCorrection() {
                     <Input
                       type="date"
                       value={startDate}
+                      max={endDate || undefined}
                       onChange={(e) => { setStartDate(e.target.value); setIsFormDirty(true); }}
                     />
                   </div>
@@ -534,8 +540,10 @@ export default function ContractsCorrection() {
                     <Input
                       type="date"
                       value={endDate}
+                      min={startDate || undefined}
                       onChange={(e) => { setEndDate(e.target.value); setIsFormDirty(true); }}
                     />
+                    {editRangeMsg && <p className="text-xs text-destructive">{editRangeMsg}</p>}
                   </div>
                 </div>
 

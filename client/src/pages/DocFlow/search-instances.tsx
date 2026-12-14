@@ -42,7 +42,8 @@ import type { ProcessHierarchy, WorkflowInstance } from "@/types/docflow/docflow
 import { formatDate, formatExpedienteCode } from "@/lib/docflow/formatters";
 import { exportToCSV, type ExportColumn } from "@/lib/docflow/export-utils";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { todayEcuador } from "@/lib/clock";
+import { todayEcuador, toDateOnlyString } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 const ALL_STATUS = "__ALL__";
 const STATUSES = ["Borrador", "Pendiente", "En Revision", "Aprobado", "Retornado", "Finalizado"];
@@ -267,6 +268,7 @@ export default function SearchInstances() {
   const [statusFilter, setStatusFilter] = useState(ALL_STATUS);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const rangeError = dateRangeError(dateFrom, dateTo);
   const [textSearch, setTextSearch] = useState("");
   const [sortField, setSortField] = useState<SortField>("createdAt");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
@@ -328,14 +330,11 @@ export default function SearchInstances() {
       );
     }
 
-    if (dateFrom) {
-      const from = new Date(dateFrom);
-      items = items.filter((i) => new Date(i.createdAt) >= from);
+    if (dateFrom && !rangeError) {
+      items = items.filter((i) => toDateOnlyString(i.createdAt) >= dateFrom);
     }
-    if (dateTo) {
-      const to = new Date(dateTo);
-      to.setHours(23, 59, 59);
-      items = items.filter((i) => new Date(i.createdAt) <= to);
+    if (dateTo && !rangeError) {
+      items = items.filter((i) => toDateOnlyString(i.createdAt) <= dateTo);
     }
 
     items.sort((a, b) => {
@@ -347,7 +346,7 @@ export default function SearchInstances() {
     });
 
     return items;
-  }, [allInstances, selectedProcessIds, statusFilter, dateFrom, dateTo, textSearch, sortField, sortDir]);
+  }, [allInstances, selectedProcessIds, statusFilter, dateFrom, dateTo, rangeError, textSearch, sortField, sortDir]);
 
   const handleExport = () => {
     const data = filtered.map((i) => ({ ...i } as unknown as Record<string, unknown>));
@@ -451,6 +450,7 @@ export default function SearchInstances() {
                 </label>
                 <Input
                   type="date"
+                  max={dateTo || undefined}
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
                   className="h-9 text-sm"
@@ -465,11 +465,13 @@ export default function SearchInstances() {
                 </label>
                 <Input
                   type="date"
+                  min={dateFrom || undefined}
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
                   className="h-9 text-sm"
                   data-testid="input-date-to"
                 />
+                {rangeError && <p role="alert" className="mt-1 text-xs text-destructive">{rangeError}</p>}
               </div>
             </CardContent>
           </Card>
@@ -480,7 +482,7 @@ export default function SearchInstances() {
             <p className="text-sm text-muted-foreground" data-testid="text-result-count">
               {filtered.length} expediente{filtered.length !== 1 ? "s" : ""} encontrado{filtered.length !== 1 ? "s" : ""}
             </p>
-            <Button variant="outline" size="sm" onClick={handleExport} disabled={filtered.length === 0} data-testid="button-export-csv">
+            <Button variant="outline" size="sm" onClick={handleExport} disabled={filtered.length === 0 || !!rangeError} data-testid="button-export-csv">
               <Download className="h-4 w-4 mr-1" />
               Exportar CSV
             </Button>

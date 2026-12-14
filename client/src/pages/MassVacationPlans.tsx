@@ -34,6 +34,7 @@ import { usePaged } from '@/hooks/pagination/usePaged';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { UnsavedChangesDialog } from '@/components/ui/UnsavedChangesDialog';
 import { addDays, formatDate as clockFormatDate, todayEcuador } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 function formatDate(value?: string | null): string {
   if (!value) return '—';
@@ -494,6 +495,7 @@ export default function MassVacationPlansPage() {
   const [selectedPlan, setSelectedPlan] = useState<MassVacationPlanDto | null>(null);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const rangeError = dateRangeError(fromDate, toDate);
 
   const {
     items: plans,
@@ -513,6 +515,7 @@ export default function MassVacationPlansPage() {
     queryKey: ['mass-vacation-plans', fromDate, toDate],
     queryFn: (params) => MassVacationPlansAPI.listPagedFiltered({ ...params, fromDate: fromDate || undefined, toDate: toDate || undefined }),
     initialPageSize: 20,
+    enabled: !rangeError,
   });
 
   const queryClient = useQueryClient();
@@ -550,14 +553,15 @@ export default function MassVacationPlansPage() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <Input type="date" className="sm:w-40" value={fromDate} onChange={(e) => setFromDate(e.target.value)} placeholder="Desde" />
-            <Input type="date" className="sm:w-40" value={toDate} onChange={(e) => setToDate(e.target.value)} placeholder="Hasta" />
+            <Input type="date" className="sm:w-40" max={toDate || undefined} value={fromDate} onChange={(e) => setFromDate(e.target.value)} placeholder="Desde" />
+            <Input type="date" className="sm:w-40" min={fromDate || undefined} value={toDate} onChange={(e) => setToDate(e.target.value)} placeholder="Hasta" />
             {(fromDate || toDate) && (
               <Button variant="ghost" size="icon" onClick={clearDateFilters} title="Limpiar fechas">
                 <X className="h-4 w-4" />
               </Button>
             )}
           </div>
+          {rangeError && <p role="alert" className="text-xs text-destructive">{rangeError}</p>}
         </CardHeader>
         <CardContent className="space-y-2">
           {isLoading ? (

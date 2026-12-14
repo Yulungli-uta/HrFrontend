@@ -27,6 +27,7 @@ import { ClipboardList, Loader2, AlertCircle, ChevronLeft, ChevronRight, UserPlu
 import { EmployeeCombobox } from '@/components/ui/EmployeeCombobox';
 import { REF_TYPE_CATEGORIES } from '@/features/refTypeCategories';
 import { useRefTypesByCategory } from '@/hooks/useRefTypes';
+import { dateRangeError } from '@/lib/dateRangeValidation';
 import { ResignationRetirementAPI } from '@/lib/api/services/resignationRetirement';
 import { parseApiError } from '@/lib/api/utils/error-handling';
 import { useToast } from '@/hooks/use-toast';
@@ -179,6 +180,8 @@ export default function HrResignationRetirementRequestsPage() {
   const [dateTo, setDateTo] = useState('');
   const [generateDialogOpen, setGenerateDialogOpen] = useState(false);
 
+  const rangeMsg = dateRangeError(dateFrom, dateTo);
+
   const filter: ResignationRetirementQueryFilter = {
     page,
     pageSize: 15,
@@ -193,11 +196,12 @@ export default function HrResignationRetirementRequestsPage() {
     queryKey: ['resignation-retirement-requests', baseFilter],
     fetchPage: (pg) => ResignationRetirementAPI.getPaged({ ...filter, page: pg }),
     pageSize: filter.pageSize ?? 15,
+    enabled: !rangeMsg,
   });
   const requestsQuery = useQuery({
     queryKey: ['resignation-retirement-requests', filter],
     queryFn: () => ResignationRetirementAPI.getPaged(filter),
-    enabled: !mobile.active,
+    enabled: !mobile.active && !rangeMsg,
   });
   const { data, isLoading, error, refetch } = withMobileList(requestsQuery, mobile, 'api');
 
@@ -267,11 +271,12 @@ export default function HrResignationRetirementRequestsPage() {
           </div>
           <div className="space-y-1.5">
             <Label>Desde</Label>
-            <Input type="date" value={dateFrom} onChange={(e) => { setPage(1); setDateFrom(e.target.value); }} />
+            <Input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => { setPage(1); setDateFrom(e.target.value); }} />
           </div>
           <div className="space-y-1.5">
             <Label>Hasta</Label>
-            <Input type="date" value={dateTo} onChange={(e) => { setPage(1); setDateTo(e.target.value); }} />
+            <Input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => { setPage(1); setDateTo(e.target.value); }} />
+            {rangeMsg && <p className="text-xs text-destructive">{rangeMsg}</p>}
           </div>
         </CardContent>
       </Card>

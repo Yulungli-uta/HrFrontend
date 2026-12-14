@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import { PersonasAPI } from '@/lib/api';
+import { dateRangeError } from '@/lib/dateRangeValidation';
 import type { BulkValidatedRow, BulkUploadRow } from '@/types/contractRequestPerson';
 
 export type BulkUploadStep = 'idle' | 'parsing' | 'validating' | 'ready' | 'error';
@@ -35,14 +36,21 @@ function parseRow(raw: Record<string, unknown>, index: number): BulkValidatedRow
   const toStr = (v: unknown) => (v != null && v !== '' ? String(v).trim() : null);
   const toNum = (v: unknown) => (v != null && v !== '' ? Number(v) : null);
 
+  const startDate = toStr(raw['fecha_inicio']);
+  const endDate = toStr(raw['fecha_fin']);
+  const isIsoDate = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const invertedRange =
+    isIsoDate(startDate) && isIsoDate(endDate) && !!dateRangeError(startDate, endDate);
+
   return {
     _rowIndex: index,
-    status: 'valid',
+    status: invertedRange ? 'parse_error' : 'valid',
+    errorMessage: invertedRange ? 'Fecha fin anterior a la de inicio' : null,
     identification,
     tipo,
     jobId,
-    startDate: toStr(raw['fecha_inicio']),
-    endDate: toStr(raw['fecha_fin']),
+    startDate,
+    endDate,
     weeklyClassHours: toNum(raw['horas_semanales']),
     hourValue: toNum(raw['valor_hora']),
     observation: toStr(raw['observacion']),
@@ -69,6 +77,16 @@ export function useBulkPersonUpload(): UseBulkPersonUploadReturn {
       );
 
       const updated: BulkValidatedRow[] = parsed.map((row) => {
+        if (row.status === 'parse_error') {
+          const known = resultMap.get(row.identification.toLowerCase());
+          return {
+            ...row,
+            personId: known?.exists ? (known.person?.personId ?? null) : null,
+            personFullName: known?.exists && known.person
+              ? `${known.person.firstName} ${known.person.lastName}`.trim()
+              : null,
+          };
+        }
         const match = resultMap.get(row.identification.toLowerCase());
         if (!match || !match.exists) {
           return { ...row, status: 'not_found', personId: null, personFullName: null };

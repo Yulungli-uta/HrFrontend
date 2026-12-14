@@ -28,6 +28,7 @@ import { ChevronDown, ChevronRight, ExternalLink, Loader2, ShieldAlert } from 'l
 import { AuditAPI } from '@/lib/api';
 import { parseCorrectionDetails, type AuditLogEntry } from '@/types/audit';
 import { formatDateTime } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 import { useRefTypes } from '@/hooks/useRefTypes';
 import { fieldLabel, formatChangeValue, meaningfulChanges } from '@/features/audit/correctionFields';
 
@@ -153,6 +154,8 @@ export default function CorrectionsAuditPage() {
   const [page, setPage] = useState(1);
   const pageSize = 20;
 
+  const rangeError = dateRangeError(dateFrom, dateTo);
+
   const auditKey = ['corrections-audit', tableName, search, userName, dateFrom, dateTo];
   const fetchAudit = (pg: number, size: number) =>
     AuditAPI.searchCorrections({
@@ -160,15 +163,16 @@ export default function CorrectionsAuditPage() {
       search: search.trim() || null,
       userName: userName.trim() || null,
       dateFrom: dateFrom || null,
-      dateTo: dateTo || null,
+      // Se envía el fin del día; el backend además compara con < dateTo + 1 día, así el día "Hasta" queda incluido.
+      dateTo: dateTo ? `${dateTo}T23:59:59.999` : null,
       page: pg,
       pageSize: size,
     });
-  const mobile = useMobileInfiniteList<any>({ queryKey: auditKey, fetchPage: fetchAudit, pageSize });
+  const mobile = useMobileInfiniteList<any>({ queryKey: auditKey, fetchPage: fetchAudit, pageSize, enabled: !rangeError });
   const auditQuery = useQuery({
     queryKey: [...auditKey, page],
     queryFn: () => fetchAudit(page, pageSize),
-    enabled: !mobile.active,
+    enabled: !mobile.active && !rangeError,
   });
   const { data, isFetching } = withMobileList(auditQuery, mobile, 'api');
 
@@ -239,6 +243,7 @@ export default function CorrectionsAuditPage() {
             <Label>Desde</Label>
             <Input
               type="date"
+              max={dateTo || undefined}
               value={dateFrom}
               onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
             />
@@ -247,9 +252,11 @@ export default function CorrectionsAuditPage() {
             <Label>Hasta</Label>
             <Input
               type="date"
+              min={dateFrom || undefined}
               value={dateTo}
               onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
             />
+            {rangeError && <p role="alert" className="text-xs text-destructive">{rangeError}</p>}
           </div>
         </CardContent>
       </Card>

@@ -146,7 +146,7 @@ export function BulkPersonUploadDialog({ open, onOpenChange, onConfirm }: Props)
               {invalidRows.length > 0 && (
                 <Badge variant="destructive">
                   <AlertCircle className="h-3 w-3 mr-1" />
-                  {invalidRows.length} no encontradas
+                  {invalidRows.length} con error
                 </Badge>
               )}
             </div>
@@ -155,8 +155,8 @@ export function BulkPersonUploadDialog({ open, onOpenChange, onConfirm }: Props)
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>
-                  Las filas marcadas en rojo corresponden a identificaciones que <strong>no existen</strong> en
-                  el sistema. Elimínalas antes de confirmar la carga.
+                  Las filas marcadas en rojo tienen identificaciones que <strong>no existen</strong> en
+                  el sistema o fechas inválidas (fin anterior al inicio). Elimínalas antes de confirmar la carga.
                 </AlertDescription>
               </Alert>
             )}
@@ -187,7 +187,7 @@ export function BulkPersonUploadDialog({ open, onOpenChange, onConfirm }: Props)
                         <TableCell>
                           {isInvalid ? (
                             <Badge variant="destructive" className="text-xs gap-1">
-                              <AlertCircle className="h-3 w-3" /> No encontrada
+                              <AlertCircle className="h-3 w-3" /> {row.status === 'parse_error' ? 'Fila inválida' : 'No encontrada'}
                             </Badge>
                           ) : (
                             <Badge className="text-xs gap-1 bg-success/10 text-success hover:bg-success/20">
@@ -206,7 +206,12 @@ export function BulkPersonUploadDialog({ open, onOpenChange, onConfirm }: Props)
                         </TableCell>
                         <TableCell className="text-sm">{row.jobId}</TableCell>
                         <TableCell className="text-xs">{row.startDate ?? '—'}</TableCell>
-                        <TableCell className="text-xs">{row.endDate ?? '—'}</TableCell>
+                        <TableCell className="text-xs">
+                          {row.endDate ?? '—'}
+                          {row.status === 'parse_error' && row.errorMessage && (
+                            <p className="text-xs text-destructive">{row.errorMessage}</p>
+                          )}
+                        </TableCell>
                         <TableCell>
                           <Button
                             variant="ghost"

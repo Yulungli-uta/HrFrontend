@@ -650,6 +650,7 @@ export default function TrainingForm({
                   <FormControl>
                     <Input
                       type="date"
+                      min={form.watch("startDate") || undefined}
                       value={field.value ?? ""}
                       onChange={(e) => field.onChange(e.target.value)}
                     />

@@ -67,6 +67,7 @@ import {
   validateForm,
 } from "@/components/scheduleChangePlans/scheduleChangePlansHelpers";
 
+import { dateRangeError } from "@/lib/dateRangeValidation";
 import type {
   EmployeeDetailOption,
   PlanFormState,
@@ -251,6 +252,13 @@ function CreateScheduleChangePlanDialog({
     (schedule) => String(schedule.scheduleId) === form.newScheduleID
   );
 
+  const temporalRangeError = form.isPermanent
+    ? null
+    : dateRangeError(form.effectiveDate, form.temporalEndDate, {
+        fromLabel: "Fecha efectiva (Inicio)",
+        toLabel: "Fecha fin",
+      });
+
   const createMutation = useMutation({
     mutationFn: async () => {
       const validationError = validateForm(form);
@@ -425,6 +433,7 @@ function CreateScheduleChangePlanDialog({
                     <Input
                       id="temporalEndDate"
                       type="date"
+                      min={form.effectiveDate || undefined}
                       value={form.temporalEndDate}
                       onChange={(e) =>
                         setForm((current) => ({
@@ -433,6 +442,9 @@ function CreateScheduleChangePlanDialog({
                         }))
                       }
                     />
+                    {temporalRangeError ? (
+                      <p role="alert" className="text-xs text-destructive">{temporalRangeError}</p>
+                    ) : null}
                   </div>
                 ) : null}
               </CardContent>
@@ -667,7 +679,7 @@ function CreateScheduleChangePlanDialog({
                   <Button
                     className="bg-primary hover:bg-primary/90"
                     onClick={() => createMutation.mutate()}
-                    disabled={createMutation.isPending}
+                    disabled={createMutation.isPending || !!temporalRangeError}
                   >
                     {createMutation.isPending ? "Guardando..." : "Guardar planificación"}
                   </Button>

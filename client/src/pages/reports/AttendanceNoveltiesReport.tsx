@@ -14,6 +14,7 @@ import { useReport } from '@/hooks/useReport';
 import { getAttendanceNoveltiesSummary } from '@/lib/api/services/reports';
 import type { ReportFilter } from '@/types/reports';
 import { firstDayOfCurrentMonthEcuador, todayEcuador } from "@/lib/clock";
+import { getDateRangeIssue } from "@/lib/reportDateRange";
 
 const NOVELTY_TYPES: Array<{ value: string; label: string }> = [
   { value: 'UNJUSTIFIED_ABSENCE', label: 'Ausencia injustificada' },
@@ -49,6 +50,8 @@ export default function AttendanceNoveltiesReport() {
   const laborRegimes: Array<{ typeId?: number; typeID?: number; id?: number; name: string }> =
     laborRegimesData;
 
+  const rangeError = getDateRangeIssue(startDate, endDate).error;
+
   const filter: ReportFilter = {
     startDate,
     endDate,
@@ -60,7 +63,7 @@ export default function AttendanceNoveltiesReport() {
   const { data: summaryResp, isLoading, isFetching } = useQuery({
     queryKey: ['attendance-novelties-summary', filter, page, pageSize],
     queryFn: () => getAttendanceNoveltiesSummary(filter, page, pageSize),
-    enabled: !!startDate && !!endDate,
+    enabled: !!startDate && !!endDate && !rangeError,
   });
   const result = summaryResp?.status === 'success' ? summaryResp.data : null;
   const rows = result?.items ?? [];
@@ -77,13 +80,13 @@ export default function AttendanceNoveltiesReport() {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <Button
-            variant="outline" size="sm" disabled={isDownloading}
+            variant="outline" size="sm" disabled={isDownloading || !!rangeError}
             onClick={() => download({ type: 'attendance-novelties', format: 'pdf', filter })}
           >
             <FileText className="h-4 w-4 mr-1" /> Exportar PDF
           </Button>
           <Button
-            variant="outline" size="sm" disabled={isDownloading}
+            variant="outline" size="sm" disabled={isDownloading || !!rangeError}
             onClick={() => download({ type: 'attendance-novelties', format: 'excel', filter })}
           >
             <FileSpreadsheet className="h-4 w-4 mr-1" /> Exportar Excel
@@ -99,7 +102,7 @@ export default function AttendanceNoveltiesReport() {
           <div>
             <Label className="text-xs">Desde *</Label>
             <Input
-              type="date" value={startDate} className="mt-1"
+              type="date" value={startDate} max={endDate || undefined} className="mt-1"
               onChange={e => updateFilter(() => setStartDate(e.target.value))}
             />
           </div>
@@ -109,6 +112,7 @@ export default function AttendanceNoveltiesReport() {
               type="date" value={endDate} min={startDate} className="mt-1"
               onChange={e => updateFilter(() => setEndDate(e.target.value))}
             />
+            {rangeError && <p role="alert" className="mt-1 text-xs text-destructive">{rangeError}</p>}
           </div>
           <div>
             <Label className="text-xs">Régimen laboral</Label>
@@ -155,11 +159,13 @@ export default function AttendanceNoveltiesReport() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">
-            {loading ? 'Cargando…' : `${result?.totalCount ?? 0} novedad(es) con estos filtros`}
+            {rangeError ? 'Sin consultar' : loading ? 'Cargando…' : `${result?.totalCount ?? 0} novedad(es) con estos filtros`}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          {!loading && rows.length === 0 ? (
+          {rangeError ? (
+            <p className="text-sm text-muted-foreground">Corrige el rango de fechas para ver resultados.</p>
+          ) : !loading && rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">No hay novedades registradas con estos filtros.</p>
           ) : (
             <>

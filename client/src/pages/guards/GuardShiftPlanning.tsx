@@ -1244,6 +1244,8 @@ export default function GuardShiftPlanningPage() {
   const [selectedPlanningId, setSelectedPlanningId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState('cronograma');
 
+  const guardRangeError = dateRangeError(guardDateRange.startDate, guardDateRange.endDate);
+
   const { data: boardResp, isLoading: boardLoading, isFetching: boardFetching, refetch } = useScheduleBoard(boardFilter);
   // Grupo/Ubicación/Estado/Turno se comparten con "Por ubicación" (boardFilter) para que
   // "Por guardia" y "Conflictos" no muestren datos fuera de lo que el usuario filtró — pero
@@ -1256,7 +1258,7 @@ export default function GuardShiftPlanningPage() {
       locationId: boardFilter.locationId,
       status: boardFilter.status,
     },
-    true
+    !guardRangeError
   );
   const { data: groupsResp } = useGuardRotationGroups();
   const { data: locationsResp } = useGuardLocationsAssignable();
@@ -1432,6 +1434,7 @@ export default function GuardShiftPlanningPage() {
                   <Label className="text-xs">Desde</Label>
                   <Input
                     type="date" className="w-36 h-8 mt-1"
+                    max={guardDateRange.endDate || undefined}
                     value={guardDateRange.startDate}
                     onChange={e => setGuardDateRange(r => ({ ...r, startDate: e.target.value }))}
                   />
@@ -1452,8 +1455,8 @@ export default function GuardShiftPlanningPage() {
                       setBoardFilter(f => ({ ...f, status: defaultStatusForRange(newEnd) }));
                     }}
                   />
-                  {dateRangeError(guardDateRange.startDate, guardDateRange.endDate) && (
-                    <p className="text-xs text-destructive mt-1">{dateRangeError(guardDateRange.startDate, guardDateRange.endDate)}</p>
+                  {guardRangeError && (
+                    <p role="alert" className="text-xs text-destructive mt-1">{guardRangeError}</p>
                   )}
                 </div>
               </div>

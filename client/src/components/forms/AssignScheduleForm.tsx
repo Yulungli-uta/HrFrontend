@@ -21,6 +21,7 @@ import type { Employee, Schedule, EmployeeSchedule } from "@/types/schedule";
 import { parseApiError } from "@/lib/error-handling";
 import { logger } from "@/lib/logger";
 import { addDays, todayEcuador } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 interface AssignScheduleFormProps {
   open: boolean;
@@ -211,6 +212,8 @@ export default function AssignScheduleForm({
     },
   });
 
+  const validityError = dateRangeError(formData.validFrom, formData.validTo, { fromLabel: "Válido Desde", toLabel: "Válido Hasta" });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -243,6 +246,11 @@ export default function AssignScheduleForm({
         });
         return;
       }
+    }
+
+    if (validityError) {
+      toast({ title: "Error", description: validityError, variant: "destructive" });
+      return;
     }
 
     // Validar que la fecha de inicio sea al menos mañana si hay horario existente
@@ -489,6 +497,7 @@ export default function AssignScheduleForm({
                 required
                 disabled={assignScheduleMutation.isPending}
                 min={hasExistingSchedule ? getTomorrow() : getToday()}
+                max={formData.validTo && formData.validTo !== getMaxDate() ? formData.validTo : undefined}
               />
               {hasExistingSchedule && (
                 <p className="text-xs text-muted-foreground">Mínimo: mañana (para reemplazar horario actual)</p>
@@ -504,6 +513,7 @@ export default function AssignScheduleForm({
                 min={formData.validFrom}
                 disabled={assignScheduleMutation.isPending}
               />
+              {validityError && <p role="alert" className="text-xs text-destructive">{validityError}</p>}
               <p className="text-xs text-muted-foreground">Deje en 31/12/9999 para horario permanente</p>
             </div>
           </div>
@@ -532,7 +542,7 @@ export default function AssignScheduleForm({
             </Button>
             <Button 
               type="submit" 
-              disabled={assignScheduleMutation.isPending || (mode === "catalog" ? !formData.scheduleId : !specialData.caseTypeId || !specialData.entryTime || !specialData.exitTime)}
+              disabled={assignScheduleMutation.isPending || !!validityError || (mode === "catalog" ? !formData.scheduleId : !specialData.caseTypeId || !specialData.entryTime || !specialData.exitTime)}
             >
               {assignScheduleMutation.isPending 
                 ? hasExistingSchedule ? "Actualizando..." : "Asignando..." 

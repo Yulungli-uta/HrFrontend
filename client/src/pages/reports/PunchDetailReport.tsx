@@ -120,7 +120,7 @@ export default function PunchDetailReport() {
             <div>
               <Label className="text-xs">Desde *</Label>
               <Input
-                type="date" value={startDate} className="mt-1"
+                type="date" value={startDate} max={endDate || undefined} className="mt-1"
                 onChange={e => updateFilter(() => setStartDate(e.target.value))}
               />
             </div>

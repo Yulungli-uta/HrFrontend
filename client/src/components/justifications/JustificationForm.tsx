@@ -14,6 +14,7 @@ import { getBossFromEmployeeDetails } from "@/components/employees/AuthBoss";
 import { parseApiError } from '@/lib/error-handling';
 import { logger } from "@/lib/logger";
 import { nowEcuadorLocalInput } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 /** ------------- Helpers de fecha/hora (LOCAL, sin convertir a UTC) ------------- **/
 
@@ -110,6 +111,9 @@ export default function JustificationForm({ onCreated, onCancel, onDirtyChange }
     }
     onDirtyChange?.(true);
   }, [selectedTypeId, selectedPunchTypeId, mode, startDateTime, endDateTime, dateOnly, startDateOnly, endDateOnly, reason]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const hoursRangeError = mode === "HORAS" ? dateRangeError(startDateTime, endDateTime, { strict: true, fromLabel: "Hora inicial", toLabel: "Hora final" }) : null;
+  const daysRangeError = mode === "DIAS" ? dateRangeError(startDateOnly, endDateOnly, { fromLabel: "Fecha inicio", toLabel: "Fecha fin" }) : null;
 
   // Estados para los tipos
   const { data: justificationTypes, isLoading: loadingJustificationTypes } = useRefTypesByCategory(REF_TYPE_CATEGORIES.JUSTIFICATION);
@@ -354,6 +358,10 @@ export default function JustificationForm({ onCreated, onCancel, onDirtyChange }
         toast({ title: "Faltan datos", description: "Indique hora inicial y final.", variant: "destructive" });
         return;
       }
+      if (hoursRangeError) {
+        toast({ title: "Rango inválido", description: hoursRangeError, variant: "destructive" });
+        return;
+      }
       const d1 = startDateTime.slice(0, 10);
       const d2 = endDateTime.slice(0, 10);
       if (d1 !== d2) {
@@ -373,6 +381,10 @@ export default function JustificationForm({ onCreated, onCancel, onDirtyChange }
     if (mode === "DIAS") {
       if (!startDateOnly) {
         toast({ title: "Faltan datos", description: "Indique fecha de inicio.", variant: "destructive" });
+        return;
+      }
+      if (daysRangeError) {
+        toast({ title: "Rango inválido", description: daysRangeError, variant: "destructive" });
         return;
       }
       const end = endDateOnly || startDateOnly;
@@ -550,7 +562,8 @@ export default function JustificationForm({ onCreated, onCancel, onDirtyChange }
             </div>
             <div className="space-y-2">
               <Label>Hora final <span className="text-destructive">*</span></Label>
-              <Input type="datetime-local" max={nowEcuadorLocalInput()} value={endDateTime} onChange={(e) => setEndDateTime(e.target.value)} required />
+              <Input type="datetime-local" min={startDateTime || undefined} max={nowEcuadorLocalInput()} value={endDateTime} onChange={(e) => setEndDateTime(e.target.value)} required />
+              {hoursRangeError && <p role="alert" className="text-xs text-destructive">{hoursRangeError}</p>}
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -574,7 +587,8 @@ export default function JustificationForm({ onCreated, onCancel, onDirtyChange }
           </div>
           <div className="space-y-2">
             <Label>Fecha fin</Label>
-            <Input type="date" value={endDateOnly} onChange={(e) => setEndDateOnly(e.target.value)} />
+            <Input type="date" min={startDateOnly || undefined} value={endDateOnly} onChange={(e) => setEndDateOnly(e.target.value)} />
+            {daysRangeError && <p role="alert" className="text-xs text-destructive">{daysRangeError}</p>}
           </div>
         </div>
       )}
@@ -590,7 +604,7 @@ export default function JustificationForm({ onCreated, onCancel, onDirtyChange }
         <Button type="button" variant="outline" onClick={onCancel} disabled={submitting || loadingTypes}>
           Cancelar
         </Button>
-        <Button type="submit" disabled={submitting || loadingTypes || !mode || (mode === "PICADA" && !selectedPunchTypeId)}>
+        <Button type="submit" disabled={submitting || loadingTypes || !mode || (mode === "PICADA" && !selectedPunchTypeId) || !!hoursRangeError || !!daysRangeError}>
           {submitting ? "Enviando..." : "Enviar justificación"}
         </Button>
       </div>

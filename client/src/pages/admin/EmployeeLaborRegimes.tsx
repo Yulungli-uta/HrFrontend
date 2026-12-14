@@ -30,6 +30,7 @@ import { EmployeeLaborRegimeForm } from "@/components/forms/EmployeeLaborRegimeF
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { UnsavedChangesDialog } from "@/components/ui/UnsavedChangesDialog";
 import { parseApiError } from "@/lib/error-handling";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 import { formatDate as clockFormatDate, todayEcuador } from "@/lib/clock";
 
 function formatDate(dateStr?: string | null): string {
@@ -57,6 +58,15 @@ export default function EmployeeLaborRegimesPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [closeTarget, setCloseTarget] = useState<EmployeeLaborRegimeDto | null>(null);
   const [closeDate, setCloseDate] = useState(() => todayEcuador());
+  const closeFrom = closeTarget?.effectiveFrom?.slice(0, 10) ?? "";
+  // Régimen que aún no empieza: se anula cerrándolo en su propia fecha de inicio (misma convención que el cierre por contrato).
+  const closeNotStarted = !!closeFrom && closeFrom > todayEcuador();
+  const closeDateError = closeNotStarted
+    ? null
+    : dateRangeError(closeFrom, closeDate, {
+        fromLabel: "Vigente desde",
+        toLabel: "Fecha de desactivación",
+      });
   const [principalDialog, setPrincipalDialog] = useState<PrincipalDialog | null>(null);
   const [principalReason, setPrincipalReason] = useState("");
 
@@ -406,26 +416,36 @@ export default function EmployeeLaborRegimesPage() {
               {closeTarget?.laborRegimeName ?? "Este régimen"} dejará de estar activo desde la fecha indicada.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="closeDate">Fecha de desactivación</Label>
-            <Input
-              id="closeDate"
-              type="date"
-              value={closeDate}
-              onChange={(e) => setCloseDate(e.target.value)}
-            />
-          </div>
+          {closeNotStarted ? (
+            <p className="alert-info text-xs">
+              El régimen empieza el {formatDate(closeFrom)} y aún no inicia: se anulará cerrándolo en esa misma fecha.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <Label htmlFor="closeDate">Fecha de desactivación</Label>
+              <Input
+                id="closeDate"
+                type="date"
+                value={closeDate}
+                min={closeFrom || undefined}
+                onChange={(e) => setCloseDate(e.target.value)}
+              />
+              {closeDateError && <p className="text-xs text-destructive">{closeDateError}</p>}
+            </div>
+          )}
           <div className="flex justify-end gap-3 pt-2 flex-wrap">
             <Button variant="outline" onClick={() => setCloseTarget(null)} disabled={closeMutation.isPending}>
               Cancelar
             </Button>
             <Button
-              onClick={() => closeTarget && closeMutation.mutate({ id: closeTarget.id, effectiveTo: closeDate })}
-              disabled={closeMutation.isPending}
+              onClick={() =>
+                closeTarget && closeMutation.mutate({ id: closeTarget.id, effectiveTo: closeNotStarted ? closeFrom : closeDate })
+              }
+              disabled={closeMutation.isPending || (!closeNotStarted && !closeDate) || !!closeDateError}
               className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
             >
               {closeMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              Cerrar régimen
+              {closeNotStarted ? "Anular régimen" : "Cerrar régimen"}
             </Button>
           </div>
         </DialogContent>

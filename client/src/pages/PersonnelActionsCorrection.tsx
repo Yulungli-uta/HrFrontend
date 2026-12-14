@@ -45,6 +45,7 @@ import { SignedDocumentPanel } from '@/components/documents/SignedDocumentPanel'
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useToast } from '@/hooks/use-toast';
 import { parseApiError } from '@/lib/error-handling';
+import { dateRangeError } from '@/lib/dateRangeValidation';
 import type {
   CreatePersonnelActionRequest,
   UpdatePersonnelActionRequest,
@@ -150,7 +151,10 @@ export default function PersonnelActionsCorrection() {
     }
   });
 
+  const filterRangeMsg = dateRangeError(dateFromInput, dateToInput, { fromLabel: 'Fecha desde', toLabel: 'Fecha hasta' });
+
   const handleSearchClick = () => {
+    if (filterRangeMsg) return;
     setPage(1);
     setAppliedFilters({
       search: searchInput.trim() || undefined,
@@ -314,14 +318,15 @@ export default function PersonnelActionsCorrection() {
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">Fecha desde</Label>
-                  <Input type="date" value={dateFromInput} onChange={(e) => setDateFromInput(e.target.value)} />
+                  <Input type="date" value={dateFromInput} onChange={(e) => setDateFromInput(e.target.value)} max={dateToInput || undefined} />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">Fecha hasta</Label>
                   <Input type="date" value={dateToInput} onChange={(e) => setDateToInput(e.target.value)} min={dateFromInput || undefined} />
+                  {filterRangeMsg && <p className="text-xs text-destructive">{filterRangeMsg}</p>}
                 </div>
                 <div className="flex items-end">
-                  <Button className="w-full" onClick={handleSearchClick}>
+                  <Button className="w-full" onClick={handleSearchClick} disabled={!!filterRangeMsg}>
                     <Search className="mr-2 h-4 w-4" /> Buscar
                   </Button>
                 </div>

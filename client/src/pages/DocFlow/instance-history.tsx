@@ -35,7 +35,8 @@ import { useDocflowService } from "@/services/docflow/docflow-service-context";
 import { formatDate, formatDateTime, formatExpedienteCode } from "@/lib/docflow/formatters";
 import { exportToCSV, type ExportColumn } from "@/lib/docflow/export-utils";
 import type { WorkflowMovement } from "@/types/docflow/docflow.types";
-import { todayEcuador } from "@/lib/clock";
+import { todayEcuador, toDateOnlyString } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 const ALL_TYPES = "__ALL__";
 
@@ -64,6 +65,7 @@ export default function InstanceHistory() {
   const [searchTerm, setSearchTerm] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const rangeError = dateRangeError(dateFrom, dateTo);
   const [expandedIds, setExpandedIds] = useState<Set<string | number>>(new Set());
 
   const toggleExpanded = (id: string | number) => {
@@ -96,18 +98,15 @@ export default function InstanceHistory() {
       );
     }
 
-    if (dateFrom) {
-      const from = new Date(dateFrom);
-      items = items.filter((m) => new Date(m.createdAt) >= from);
+    if (dateFrom && !rangeError) {
+      items = items.filter((m) => toDateOnlyString(m.createdAt) >= dateFrom);
     }
-    if (dateTo) {
-      const to = new Date(dateTo);
-      to.setHours(23, 59, 59);
-      items = items.filter((m) => new Date(m.createdAt) <= to);
+    if (dateTo && !rangeError) {
+      items = items.filter((m) => toDateOnlyString(m.createdAt) <= dateTo);
     }
 
     return items;
-  }, [movements, typeFilter, searchTerm, dateFrom, dateTo]);
+  }, [movements, typeFilter, searchTerm, dateFrom, dateTo, rangeError]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -179,7 +178,7 @@ export default function InstanceHistory() {
             <span className="text-sm text-muted-foreground">{instance.processName}</span>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={handleExport} disabled={filtered.length === 0} data-testid="button-export-history">
+        <Button variant="outline" size="sm" onClick={handleExport} disabled={filtered.length === 0 || !!rangeError} data-testid="button-export-history">
           <Download className="h-4 w-4 mr-1" />
           Exportar
         </Button>
@@ -276,20 +275,25 @@ export default function InstanceHistory() {
             </Select>
             <Input
               type="date"
+              max={dateTo || undefined}
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               className="h-9 text-sm"
               placeholder="Desde"
               data-testid="input-date-from"
             />
-            <Input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="h-9 text-sm"
-              placeholder="Hasta"
-              data-testid="input-date-to"
-            />
+            <div>
+              <Input
+                type="date"
+                min={dateFrom || undefined}
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="h-9 text-sm"
+                placeholder="Hasta"
+                data-testid="input-date-to"
+              />
+              {rangeError && <p role="alert" className="mt-1 text-xs text-destructive">{rangeError}</p>}
+            </div>
           </div>
         </CardContent>
       </Card>

@@ -14,25 +14,13 @@ import { REF_TYPE_CATEGORIES } from '@/features/refTypeCategories';
 import { useRefTypesByCategory } from '@/hooks/useRefTypes';
 import { getLatenessSummary, type LatenessSummaryRow } from '@/lib/api/services/reports';
 import type { ReportFilter } from '@/types/reports';
+import { firstDayOfCurrentMonthEcuador, todayEcuador } from '@/lib/clock';
+import { getDateRangeIssue } from '@/lib/reportDateRange';
 import LatenessDetailDialog from './LatenessDetailDialog';
 
-/** Fecha local yyyy-MM-dd (toISOString la pasaría a UTC y después de las 19:00 daría el día siguiente). */
-function toLocalDateStr(d: Date): string {
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${mm}-${dd}`;
-}
-function firstDayOfMonth(): string {
-  const d = new Date();
-  return toLocalDateStr(new Date(d.getFullYear(), d.getMonth(), 1));
-}
-function todayStr(): string {
-  return toLocalDateStr(new Date());
-}
-
 export default function LatenessSummaryPage() {
-  const [startDate, setStartDate] = useState(firstDayOfMonth());
-  const [endDate, setEndDate] = useState(todayStr());
+  const [startDate, setStartDate] = useState(firstDayOfCurrentMonthEcuador());
+  const [endDate, setEndDate] = useState(todayEcuador());
   const [departmentId, setDepartmentId] = useState<number | null>(null);
   const [laborRegimeId, setLaborRegimeId] = useState<number | ''>('');
   const [searchText, setSearchText] = useState('');
@@ -48,6 +36,8 @@ export default function LatenessSummaryPage() {
   const laborRegimes: Array<{ typeId?: number; typeID?: number; id?: number; name: string }> =
     laborRegimesData;
 
+  const rangeError = getDateRangeIssue(startDate, endDate).error;
+
   const filter: ReportFilter = {
     startDate,
     endDate,
@@ -59,7 +49,7 @@ export default function LatenessSummaryPage() {
   const { data: summaryResp, isLoading, isFetching } = useQuery({
     queryKey: ['lateness-summary', filter, page, pageSize],
     queryFn: () => getLatenessSummary(filter, page, pageSize),
-    enabled: !!startDate && !!endDate,
+    enabled: !!startDate && !!endDate && !rangeError,
   });
   const result = summaryResp?.status === 'success' ? summaryResp.data : null;
   const rows = result?.items ?? [];
@@ -80,7 +70,7 @@ export default function LatenessSummaryPage() {
           <div>
             <Label className="text-xs">Desde *</Label>
             <Input
-              type="date" value={startDate} className="mt-1"
+              type="date" value={startDate} max={endDate || undefined} className="mt-1"
               onChange={e => updateFilter(() => setStartDate(e.target.value))}
             />
           </div>
@@ -90,6 +80,7 @@ export default function LatenessSummaryPage() {
               type="date" value={endDate} min={startDate} className="mt-1"
               onChange={e => updateFilter(() => setEndDate(e.target.value))}
             />
+            {rangeError && <p role="alert" className="mt-1 text-xs text-destructive">{rangeError}</p>}
           </div>
           <div>
             <Label className="text-xs">Departamento</Label>
@@ -133,11 +124,13 @@ export default function LatenessSummaryPage() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">
-            {loading ? 'Cargando…' : `${result?.totalCount ?? 0} empleado(s) con atrasos con estos filtros`}
+            {rangeError ? 'Sin consultar' : loading ? 'Cargando…' : `${result?.totalCount ?? 0} empleado(s) con atrasos con estos filtros`}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          {!loading && rows.length === 0 ? (
+          {rangeError ? (
+            <p className="text-sm text-muted-foreground">Corrige el rango de fechas para ver resultados.</p>
+          ) : !loading && rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">No hay atrasos registrados con estos filtros.</p>
           ) : (
             <>

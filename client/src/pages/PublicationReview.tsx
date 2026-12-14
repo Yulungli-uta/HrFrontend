@@ -235,8 +235,8 @@ export default function PublicationReviewPage() {
               onChange={(e) => { setYear(e.target.value.replace(/\D/g, "")); setPage(1); }}
               aria-label="Año de publicación"
             />
-            <Input type="date" value={syncedFrom} onChange={(e) => { setSyncedFrom(e.target.value); setPage(1); }} aria-label="Sincronizadas desde" />
-            <Input type="date" value={syncedTo} onChange={(e) => { setSyncedTo(e.target.value); setPage(1); }} aria-label="Sincronizadas hasta" />
+            <Input type="date" max={syncedTo || undefined} value={syncedFrom} onChange={(e) => { setSyncedFrom(e.target.value); setPage(1); }} aria-label="Sincronizadas desde" />
+            <Input type="date" min={syncedFrom || undefined} value={syncedTo} onChange={(e) => { setSyncedTo(e.target.value); setPage(1); }} aria-label="Sincronizadas hasta" />
           </div>
           {invalidRange && <p className="text-sm text-destructive">La fecha "desde" no puede ser posterior a "hasta".</p>}
           <div className="flex flex-wrap items-center gap-2">

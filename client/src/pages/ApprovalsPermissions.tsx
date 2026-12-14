@@ -57,6 +57,7 @@ import {
 } from "lucide-react";
 import { parseApiError } from '@/lib/error-handling';
 import { logger } from "@/lib/logger";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 /* -------------------- Tipos de dominio -------------------- */
 interface Permission {
@@ -440,6 +441,10 @@ export default function ApprovalsPermissions() {
     to?: string;
   }>({ q: "", status: "PENDING", year: "current" });
 
+  const permRangeError = dateRangeError(permFilters.from, permFilters.to);
+  const vacRangeError = dateRangeError(vacFilters.from, vacFilters.to);
+  const justRangeError = dateRangeError(justFilters.from, justFilters.to);
+
   /* --------- Orden/Fecha primaria --------- */
   const primaryPermCreated = (p: Permission) =>
     p.createdAt || p.requestDate || p.startDate || p.endDate || p.approvedAt;
@@ -462,8 +467,8 @@ export default function ApprovalsPermissions() {
         const canon = canonicalPermissionStatus(p.status);
         const statusOk = permFilters.status === "all" || canon === permFilters.status;
 
-        const df = permFilters.from ? parseDateSafe(permFilters.from) : null;
-        const dt = permFilters.to ? parseDateSafe(permFilters.to) : null;
+        const df = permFilters.from && !permRangeError ? parseDateSafe(permFilters.from) : null;
+        const dt = permFilters.to && !permRangeError ? parseDateSafe(permFilters.to) : null;
         const s = parseDateSafe(p.startDate || "");
         const e = parseDateSafe(p.endDate || "");
         const fromOk = !df || (s && s >= df);
@@ -520,8 +525,8 @@ export default function ApprovalsPermissions() {
 
         const statusOk = vacFilters.status === "all" || v.Status === vacFilters.status;
 
-        const df = vacFilters.from ? parseDateSafe(vacFilters.from) : null;
-        const dt = vacFilters.to ? parseDateSafe(vacFilters.to) : null;
+        const df = vacFilters.from && !vacRangeError ? parseDateSafe(vacFilters.from) : null;
+        const dt = vacFilters.to && !vacRangeError ? parseDateSafe(vacFilters.to) : null;
         const s = parseDateSafe(v.StartDate || "");
         const e = parseDateSafe(v.EndDate || "");
         const fromOk = !df || (s && s >= df);
@@ -560,8 +565,8 @@ export default function ApprovalsPermissions() {
         const js = normalizeJustStatus(j.status);
         const statusOk = justFilters.status === "all" || js === justFilters.status;
 
-        const df = justFilters.from ? parseDateSafe(justFilters.from) : null;
-        const dt = justFilters.to ? parseDateSafe(justFilters.to) : null;
+        const df = justFilters.from && !justRangeError ? parseDateSafe(justFilters.from) : null;
+        const dt = justFilters.to && !justRangeError ? parseDateSafe(justFilters.to) : null;
 
         const s = parseDateSafe(j.startDate ?? j.justificationDate ?? "");
         const e = parseDateSafe(j.endDate ?? j.justificationDate ?? "");
@@ -1018,6 +1023,7 @@ export default function ApprovalsPermissions() {
                     <Label className="text-xs text-muted-foreground">Desde</Label>
                     <Input
                       type="date"
+                      max={permFilters.to || undefined}
                       value={permFilters.from ?? ""}
                       onChange={(e) => setPermFilters((f) => ({ ...f, from: e.target.value || undefined }))}
                     />
@@ -1026,9 +1032,11 @@ export default function ApprovalsPermissions() {
                     <Label className="text-xs text-muted-foreground">Hasta</Label>
                     <Input
                       type="date"
+                      min={permFilters.from || undefined}
                       value={permFilters.to ?? ""}
                       onChange={(e) => setPermFilters((f) => ({ ...f, to: e.target.value || undefined }))}
                     />
+                    {permRangeError && <p role="alert" className="mt-1 text-xs text-destructive">{permRangeError}</p>}
                   </div>
                 </div>
 
@@ -1291,6 +1299,7 @@ export default function ApprovalsPermissions() {
                     <Label className="text-xs text-muted-foreground">Desde</Label>
                     <Input
                       type="date"
+                      max={vacFilters.to || undefined}
                       value={vacFilters.from ?? ""}
                       onChange={(e) => setVacFilters((f) => ({ ...f, from: e.target.value || undefined }))}
                     />
@@ -1299,9 +1308,11 @@ export default function ApprovalsPermissions() {
                     <Label className="text-xs text-muted-foreground">Hasta</Label>
                     <Input
                       type="date"
+                      min={vacFilters.from || undefined}
                       value={vacFilters.to ?? ""}
                       onChange={(e) => setVacFilters((f) => ({ ...f, to: e.target.value || undefined }))}
                     />
+                    {vacRangeError && <p role="alert" className="mt-1 text-xs text-destructive">{vacRangeError}</p>}
                   </div>
                 </div>
 
@@ -1550,6 +1561,7 @@ export default function ApprovalsPermissions() {
                     <Label className="text-xs text-muted-foreground">Desde</Label>
                     <Input
                       type="date"
+                      max={justFilters.to || undefined}
                       value={justFilters.from ?? ""}
                       onChange={(e) => setJustFilters((f) => ({ ...f, from: e.target.value || undefined }))}
                     />
@@ -1558,9 +1570,11 @@ export default function ApprovalsPermissions() {
                     <Label className="text-xs text-muted-foreground">Hasta</Label>
                     <Input
                       type="date"
+                      min={justFilters.from || undefined}
                       value={justFilters.to ?? ""}
                       onChange={(e) => setJustFilters((f) => ({ ...f, to: e.target.value || undefined }))}
                     />
+                    {justRangeError && <p role="alert" className="mt-1 text-xs text-destructive">{justRangeError}</p>}
                   </div>
                 </div>
 

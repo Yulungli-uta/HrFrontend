@@ -23,6 +23,7 @@ import { HorariosEmpleadosAPI } from "@/lib/api";
 import type { Employee, Schedule, EmployeeSchedule } from "@/types/schedule";
 import { parseApiError } from "@/lib/error-handling";
 import { UnsavedChangesDialog } from "@/components/ui/UnsavedChangesDialog";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 interface EditScheduleFormProps {
   open: boolean;
@@ -145,8 +146,17 @@ export default function EditScheduleForm({
     },
   });
 
+  const validityError = dateRangeError(formData.validFrom, formData.validTo, {
+    fromLabel: "Vigente desde",
+    toLabel: "Vigente hasta",
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (validityError) {
+      toast({ title: "Rango inválido", description: validityError, variant: "destructive" });
+      return;
+    }
     if (!employee || !formData.scheduleId) {
       toast({
         title: "Campos requeridos",
@@ -209,6 +219,7 @@ export default function EditScheduleForm({
                 id="edit-validFrom"
                 type="date"
                 value={formData.validFrom}
+                max={formData.validTo && formData.validTo !== "9999-12-31" ? formData.validTo : undefined}
                 onChange={(e) => handleField("validFrom", e.target.value)}
               />
             </div>
@@ -218,6 +229,7 @@ export default function EditScheduleForm({
               <Input
                 id="edit-validTo"
                 type="date"
+                min={formData.validFrom || undefined}
                 value={formData.validTo === "9999-12-31" ? "" : formData.validTo}
                 onChange={(e) =>
                   handleField("validTo", e.target.value || "9999-12-31")
@@ -227,6 +239,7 @@ export default function EditScheduleForm({
               <p className="text-xs text-muted-foreground">
                 Dejar vacío para asignación indefinida.
               </p>
+              {validityError && <p role="alert" className="text-xs text-destructive">{validityError}</p>}
             </div>
 
             <div className="flex justify-end gap-3 pt-2 flex-wrap">
@@ -238,7 +251,7 @@ export default function EditScheduleForm({
               >
                 Cancelar
               </Button>
-              <Button type="submit" disabled={updateMutation.isPending}>
+              <Button type="submit" disabled={updateMutation.isPending || !!validityError}>
                 {updateMutation.isPending ? "Guardando..." : "Guardar cambios"}
               </Button>
             </div>

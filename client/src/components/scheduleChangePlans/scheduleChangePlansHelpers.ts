@@ -6,6 +6,7 @@ import type {
   EmployeeDetailOption,
 } from "@/types/sheduleChangePlansType";
 import { STATUS_META } from "@/features/sheduleChangePlansConstant";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 export function getStatusMeta(
   statusTypeID: number,
@@ -161,6 +162,14 @@ export function validateForm(form: PlanFormState): string | null {
 
   if (!form.isPermanent && !form.temporalEndDate) {
     return "Debe seleccionar la fecha fin del cambio temporal.";
+  }
+
+  if (!form.isPermanent) {
+    const rangeError = dateRangeError(form.effectiveDate, form.temporalEndDate, {
+      fromLabel: "Fecha efectiva (Inicio)",
+      toLabel: "Fecha fin",
+    });
+    if (rangeError) return rangeError;
   }
 
   if (form.selectedEmployeeIds.length === 0) {

@@ -39,7 +39,8 @@ import { useDocflowService } from "@/services/docflow/docflow-service-context";
 import { formatDate, formatDateTime, formatExpedienteCode } from "@/lib/docflow/formatters";
 import { exportToCSV, type ExportColumn } from "@/lib/docflow/export-utils";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { todayEcuador } from "@/lib/clock";
+import { todayEcuador, toDateOnlyString } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 const ALL_STATUS = "__ALL__";
 const STATUSES = ["Borrador", "Pendiente", "En Revision", "Aprobado", "Retornado", "Finalizado"];
@@ -64,6 +65,7 @@ export default function GeneralSearch() {
   const [statusFilter, setStatusFilter] = useState(ALL_STATUS);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const rangeError = dateRangeError(dateFrom, dateTo);
   const [sortField, setSortField] = useState<SortField>("createdAt");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [hasSearched, setHasSearched] = useState(false);
@@ -128,14 +130,11 @@ export default function GeneralSearch() {
       items = items.filter((i) => i.currentStatus === statusFilter);
     }
 
-    if (dateFrom) {
-      const from = new Date(dateFrom);
-      items = items.filter((i) => new Date(i.createdAt) >= from);
+    if (dateFrom && !rangeError) {
+      items = items.filter((i) => toDateOnlyString(i.createdAt) >= dateFrom);
     }
-    if (dateTo) {
-      const to = new Date(dateTo);
-      to.setHours(23, 59, 59);
-      items = items.filter((i) => new Date(i.createdAt) <= to);
+    if (dateTo && !rangeError) {
+      items = items.filter((i) => toDateOnlyString(i.createdAt) <= dateTo);
     }
 
     items.sort((a, b) => {
@@ -148,7 +147,7 @@ export default function GeneralSearch() {
     });
 
     return items;
-  }, [allInstances, searchQuery, statusFilter, dateFrom, dateTo, sortField, sortDir, hasSearched, activeFilterCount]);
+  }, [allInstances, searchQuery, statusFilter, dateFrom, dateTo, rangeError, sortField, sortDir, hasSearched, activeFilterCount]);
 
   const handleExport = () => {
     const data = results.map((i) => ({ ...i } as unknown as Record<string, unknown>));
@@ -211,6 +210,7 @@ export default function GeneralSearch() {
                 </label>
                 <Input
                   type="date"
+                  max={dateTo || undefined}
                   value={dateFrom}
                   onChange={(e) => { setDateFrom(e.target.value); setHasSearched(true); }}
                   className="h-9 text-sm"
@@ -225,11 +225,13 @@ export default function GeneralSearch() {
                 </label>
                 <Input
                   type="date"
+                  min={dateFrom || undefined}
                   value={dateTo}
                   onChange={(e) => { setDateTo(e.target.value); setHasSearched(true); }}
                   className="h-9 text-sm"
                   data-testid="input-date-to"
                 />
+                {rangeError && <p role="alert" className="mt-1 text-xs text-destructive">{rangeError}</p>}
               </div>
 
               <div className="flex items-end gap-2">
@@ -270,7 +272,7 @@ export default function GeneralSearch() {
                 </Badge>
               )}
             </div>
-            <Button variant="outline" size="sm" onClick={handleExport} disabled={results.length === 0} data-testid="button-export-csv">
+            <Button variant="outline" size="sm" onClick={handleExport} disabled={results.length === 0 || !!rangeError} data-testid="button-export-csv">
               <Download className="h-4 w-4 mr-1" />
               Exportar CSV
             </Button>

@@ -4,7 +4,8 @@ import { useToast } from '@/hooks/use-toast';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { UnsavedChangesDialog } from '@/components/ui/UnsavedChangesDialog';
 import { useState, useMemo } from 'react';
-import { todayEcuador, addMonths } from "@/lib/clock";
+import { todayEcuador, addDays, addMonths, toDateOnlyString, formatDate } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 function normalizeText(value: string): string {
   return value.trim().replace(/\s+/g, ' ');
@@ -425,10 +426,18 @@ function GroupEmployeesPanel({ group }: { group: LocationGroupDetailDto }) {
     assignBatch.mutate({ groupId: group.groupId, assignments }, { onSuccess: () => setPending([]) });
   };
 
+  const removeFrom = toDateOnlyString(removeTarget?.validFrom);
+  // Asignación que aún no empieza: se anula (el backend graba fin = un día antes del inicio).
+  const removeNotStarted = !!removeFrom && removeFrom > today;
+  const removeRangeError = removeNotStarted
+    ? null
+    : dateRangeError(removeFrom, removeDate, { fromLabel: 'Válido desde', toLabel: 'Válido hasta' });
+
   const handleRemove = () => {
-    if (!removeTarget) return;
+    if (!removeTarget || removeRangeError) return;
     const dto: RemoveEmployeeFromRotationGroupDto = {
-      groupEmployeeId: removeTarget.groupEmployeeId, validTo: removeDate,
+      groupEmployeeId: removeTarget.groupEmployeeId,
+      validTo: removeNotStarted ? addDays(removeFrom, -1) : removeDate,
     };
     removeEmployee.mutate({ groupId: group.groupId, dto }, { onSuccess: () => setRemoveTarget(null) });
   };
@@ -625,14 +634,21 @@ function GroupEmployeesPanel({ group }: { group: LocationGroupDetailDto }) {
         <DialogContent className="sm:max-w-sm max-h-[90vh] overflow-y-auto" aria-describedby={undefined}>
           <DialogHeader><DialogTitle>Cerrar vigencia</DialogTitle></DialogHeader>
           <p className="text-sm">Cerrar la asignación de <strong>{removeTarget?.employeeFullName}</strong>:</p>
-          <div>
-            <Label className="text-xs">Válido hasta *</Label>
-            <Input type="date" className="h-8 text-sm mt-1" value={removeDate} onChange={e => setRemoveDate(e.target.value)} />
-          </div>
+          {removeNotStarted ? (
+            <p className="alert-info text-xs">
+              La asignación empieza el {formatDate(removeFrom)} y aún no inicia: se anulará sin días de vigencia.
+            </p>
+          ) : (
+            <div>
+              <Label className="text-xs">Válido hasta *</Label>
+              <Input type="date" className="h-8 text-sm mt-1" min={removeFrom || undefined} value={removeDate} onChange={e => setRemoveDate(e.target.value)} />
+              {removeRangeError && <p role="alert" className="text-xs text-destructive mt-1">{removeRangeError}</p>}
+            </div>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setRemoveTarget(null)}>Cancelar</Button>
-            <Button variant="destructive" disabled={removeEmployee.isPending || !removeDate} onClick={handleRemove}>
-              {removeEmployee.isPending ? 'Cerrando…' : 'Cerrar vigencia'}
+            <Button variant="destructive" disabled={removeEmployee.isPending || (!removeNotStarted && !removeDate) || !!removeRangeError} onClick={handleRemove}>
+              {removeEmployee.isPending ? 'Cerrando…' : removeNotStarted ? 'Anular asignación' : 'Cerrar vigencia'}
             </Button>
           </DialogFooter>
         </DialogContent>

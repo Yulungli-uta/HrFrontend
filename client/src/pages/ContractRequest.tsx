@@ -53,7 +53,7 @@ import { FinancialCertificationSection } from "@/components/contractRequest/Fina
 import { ContractDialog } from "@/components/contracts/ContractDialog";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { UnsavedChangesDialog } from "@/components/ui/UnsavedChangesDialog";
-import { formatDateTime } from "@/lib/clock";
+import { formatDateTime, toDateOnlyString } from "@/lib/clock";
 
 const EDITABLE_STATUS = "PENDIENTE_CERT_FINANCIERA";
 const CORRECTION_STATUS = "PENDIENTE_CORRECCION";
@@ -65,8 +65,8 @@ function buildEditForm(c: UIContractRequest, createdBy: number): ContractRequest
     departmentId: c.departmentId,
     numberOfPeopleToHire: c.numberOfPeopleToHire,
     numberHour: c.numberHour,
-    startDate: c.startDate ?? null,
-    endDate: c.endDate ?? null,
+    startDate: c.startDate ? toDateOnlyString(c.startDate) : null,
+    endDate: c.endDate ? toDateOnlyString(c.endDate) : null,
     observation: c.observation ?? "",
     status: c.status ?? null,
     createdBy,
@@ -447,6 +447,11 @@ export default function ContractRequestPage() {
 
     if (!editForm.departmentId) {
       toast({ title: "❌ Campo requerido", description: "Seleccione el departamento.", variant: "destructive" });
+      return;
+    }
+
+    if (editForm.startDate && editForm.endDate && editForm.endDate < editForm.startDate) {
+      toast({ title: "❌ Fechas inválidas", description: "La fecha fin del período debe ser mayor o igual a la fecha inicio.", variant: "destructive" });
       return;
     }
 

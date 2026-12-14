@@ -13,6 +13,7 @@ import { PAGE_SIZE, RUN_STATUS, fmtMs } from "@/components/admin/scheduledJobsSh
 import { useEmployeeLookupMap } from "@/hooks/useEmployeeLookupMap";
 import { ScheduledJobsAPI } from "@/lib/api";
 import { formatDateTime } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 export default function ScheduledJobRunsPanel({ jobKey }: { jobKey: string }) {
   const { employeesMap } = useEmployeeLookupMap();
@@ -20,10 +21,12 @@ export default function ScheduledJobRunsPanel({ jobKey }: { jobKey: string }) {
   const [status, setStatus] = useState("ALL");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const rangeError = dateRangeError(from, to);
 
   const { data, isLoading } = useQuery({
     queryKey: ["/api/v1/rh/scheduled-jobs", jobKey, "executions", page, status, from, to],
     queryFn: () => ScheduledJobsAPI.getExecutions(jobKey, { status: status === "ALL" ? undefined : status, from: from || undefined, to: to || undefined, page, pageSize: PAGE_SIZE }),
+    enabled: !rangeError,
   });
   const result = data?.status === "success" ? data.data : undefined;
   const total = result?.total ?? 0;
@@ -50,11 +53,12 @@ export default function ScheduledJobRunsPanel({ jobKey }: { jobKey: string }) {
         </div>
         <div className="space-y-1">
           <Label htmlFor="runs-from">Desde</Label>
-          <Input id="runs-from" type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
+          <Input id="runs-from" type="date" max={to || undefined} value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
         </div>
         <div className="space-y-1">
           <Label htmlFor="runs-to">Hasta</Label>
-          <Input id="runs-to" type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
+          <Input id="runs-to" type="date" min={from || undefined} value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
+          {rangeError && <p role="alert" className="text-xs text-destructive">{rangeError}</p>}
         </div>
       </div>
 

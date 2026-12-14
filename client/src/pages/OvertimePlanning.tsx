@@ -158,6 +158,7 @@ export default function OvertimePlanning() {
               <Input
                 id="plan-from"
                 type="date"
+                max={draft.endDate || undefined}
                 value={draft.startDate}
                 onChange={(e) => setDraft({ ...draft, startDate: e.target.value })}
               />
@@ -167,6 +168,7 @@ export default function OvertimePlanning() {
               <Input
                 id="plan-to"
                 type="date"
+                min={draft.startDate || undefined}
                 value={draft.endDate}
                 onChange={(e) => setDraft({ ...draft, endDate: e.target.value })}
               />

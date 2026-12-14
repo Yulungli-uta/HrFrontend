@@ -515,7 +515,7 @@ export default function ExternalPunchTab({ canManage }: { canManage: boolean }) 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="punch-pol-from">Desde</Label>
-                <Input id="punch-pol-from" type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />
+                <Input id="punch-pol-from" type="date" max={form.validTo || undefined} value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="punch-pol-to">

@@ -16,6 +16,7 @@ import { unwrapApiResponse } from "@/lib/api/utils/error-handling";
 import type { PunchLogResult } from "@/types/punchPolicy";
 import { DEVICE_ALERT_RESULTS, PUNCH_LOG_KEY } from "./punchQueries";
 import { addDays, formatDateTime, todayEcuador } from "@/lib/clock";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 import { EmployeeCombobox } from "@/components/ui/EmployeeCombobox";
 
 const ALL = "__all__";
@@ -68,17 +69,18 @@ export default function PunchAccessLogTab({ variant = "all" }: { variant?: "all"
   const [employeeId, setEmployeeId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const rangeError = dateRangeError(from, to);
 
   const logKey = [...PUNCH_LOG_KEY, variant, from, to, result, employeeId];
   const fetchLog = async (pg: number, size: number) =>
     unwrapApiResponse(await PunchPolicyAPI.log({ from, to, employeeId: employeeId ?? undefined, result: result === ALL ? undefined : result, page: pg, pageSize: size }));
-  const mobile = useMobileInfiniteList<any>({ queryKey: logKey, fetchPage: fetchLog, pageSize, staleTime: 0 });
+  const mobile = useMobileInfiniteList<any>({ queryKey: logKey, fetchPage: fetchLog, pageSize, staleTime: 0, enabled: !rangeError });
   const logQuery = useQuery({
     queryKey: [...logKey, page, pageSize],
     queryFn: () => fetchLog(page, pageSize),
     staleTime: 0,
     placeholderData: (prev) => prev,
-    enabled: !mobile.active,
+    enabled: !mobile.active && !rangeError,
   });
   const log = withMobileList(logQuery, mobile);
   const data = log.data;
@@ -144,7 +146,7 @@ export default function PunchAccessLogTab({ variant = "all" }: { variant?: "all"
               <Button
                 variant="outline"
                 size="sm"
-                disabled={isDownloading || !from || !to}
+                disabled={isDownloading || !from || !to || !!rangeError}
                 onClick={() => download({ type: "punch-device-alerts", format: "excel", filter: { startDate: from, endDate: to } })}
               >
                 <FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden="true" /> Exportar alertas (Excel)
@@ -153,6 +155,7 @@ export default function PunchAccessLogTab({ variant = "all" }: { variant?: "all"
             <ActionIconButton icon={RefreshCw} label="Actualizar" touch onClick={() => queryClient.invalidateQueries({ queryKey: PUNCH_LOG_KEY })} />
           </div>
         </div>
+        {rangeError && <p role="alert" className="mt-2 text-xs text-destructive">{rangeError}</p>}
       </CardHeader>
       <CardContent>
         {log.isLoading ? (

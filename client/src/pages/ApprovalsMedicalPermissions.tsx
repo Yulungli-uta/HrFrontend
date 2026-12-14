@@ -47,6 +47,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { logger } from "@/lib/logger";
+import { dateRangeError } from "@/lib/dateRangeValidation";
 
 /* -------------------- Duración -------------------- */
 const MINUTES_PER_WORKDAY = 480;
@@ -286,6 +287,8 @@ export default function ApprovalsMedicalPermissionsPage() {
     year: "current",
   });
 
+  const rangeError = dateRangeError(filters.from, filters.to);
+
   const [selectedPermission, setSelectedPermission] = useState<Permission | null>(null);
   const [isDocsOpen, setIsDocsOpen] = useState(false);
 
@@ -342,8 +345,8 @@ export default function ApprovalsMedicalPermissionsPage() {
         const canon = canonicalPermissionStatus(p.status);
         const statusOk = filters.status === "all" || canon === filters.status;
 
-        const df = filters.from ? parseDateSafe(filters.from) : null;
-        const dt = filters.to ? parseDateSafe(filters.to) : null;
+        const df = filters.from && !rangeError ? parseDateSafe(filters.from) : null;
+        const dt = filters.to && !rangeError ? parseDateSafe(filters.to) : null;
         const s = parseDateSafe(p.startDate || "");
         const e = parseDateSafe(p.endDate || "");
         const fromOk = !df || (s && s >= df);
@@ -655,6 +658,7 @@ export default function ApprovalsMedicalPermissionsPage() {
                 <Label className="text-xs text-muted-foreground">Desde</Label>
                 <Input
                   type="date"
+                  max={filters.to || undefined}
                   value={filters.from ?? ""}
                   onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value || undefined }))}
                 />
@@ -663,9 +667,11 @@ export default function ApprovalsMedicalPermissionsPage() {
                 <Label className="text-xs text-muted-foreground">Hasta</Label>
                 <Input
                   type="date"
+                  min={filters.from || undefined}
                   value={filters.to ?? ""}
                   onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value || undefined }))}
                 />
+                {rangeError && <p role="alert" className="mt-1 text-xs text-destructive">{rangeError}</p>}
               </div>
             </div>
 

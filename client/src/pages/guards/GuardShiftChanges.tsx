@@ -195,7 +195,7 @@ function ChangesList({ onApprove, onReject, onRevert }: TabActions) {
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
     search: search || undefined,
-  });
+  }, !rangeError);
   const pagedData = resp?.status === 'success' ? resp.data : null;
   const changes = pagedData?.items ?? [];
 
@@ -252,12 +252,12 @@ function ChangesList({ onApprove, onReject, onRevert }: TabActions) {
           </div>
           <div>
             <Label className="text-xs">Desde</Label>
-            <Input type="date" className="h-9" value={fromDate} onChange={e => { setFromDate(e.target.value); setPage(1); }} />
+            <Input type="date" className="h-9" max={toDate || undefined} value={fromDate} onChange={e => { setFromDate(e.target.value); setPage(1); }} />
           </div>
           <div>
             <Label className="text-xs">Hasta</Label>
             <Input type="date" className="h-9" value={toDate} min={fromDate || undefined} onChange={e => { setToDate(e.target.value); setPage(1); }} />
-            {rangeError && <p className="text-xs text-destructive mt-1">{rangeError}</p>}
+            {rangeError && <p role="alert" className="text-xs text-destructive mt-1">{rangeError}</p>}
           </div>
         </div>
         <RowAction action="refresh" spinning={isFetching} onClick={() => refetch()} disabled={isFetching} />

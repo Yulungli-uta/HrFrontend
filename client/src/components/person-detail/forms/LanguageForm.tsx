@@ -60,11 +60,11 @@ const languageFormSchema = z.object({
   issueDate: z.string().min(1, "La fecha de emisión es requerida"),
   expirationDate: z.string().optional(),
 }).refine(
-  (data) => !data.expirationDate || new Date(data.issueDate) <= new Date(data.expirationDate),
+  (data) => !data.expirationDate || !data.issueDate || data.expirationDate >= data.issueDate,
   {
     // Hallazgo informe UTA-DITIC-PS-027-2026, observación 33.
-    message: "La fecha de emisión no puede ser mayor a la fecha de expiración",
-    path: ["issueDate"],
+    message: "La fecha de expiración no puede ser anterior a la fecha de emisión",
+    path: ["expirationDate"],
   }
 );
 
@@ -350,6 +350,7 @@ export default function LanguageForm({
                   <FormControl>
                     <Input
                       type="date"
+                      min={form.watch("issueDate") || undefined}
                       value={field.value ?? ""}
                       onChange={(e) => field.onChange(e.target.value)}
                     />

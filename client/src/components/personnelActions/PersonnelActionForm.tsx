@@ -36,6 +36,7 @@ import { Loader2, Save, FileText, Eye, Download, AlertCircle, CheckCircle2, Arro
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
+import { dateRangeError } from '@/lib/dateRangeValidation';
 import { usePersonnelActionLookups } from '@/hooks/personnelActions/usePersonnelActionLookups';
 import { EmpleadosAPI, SalaryHistoryAPI /*, DepartmentAuthoritiesAPI */ } from '@/lib/api';
 import { useRefTypesByCategory } from '@/hooks/useRefTypes';
@@ -138,6 +139,14 @@ const schema = z.object({
   elaboratorId:         z.coerce.number().optional().nullable(),
   reviewerId:           z.coerce.number().optional().nullable(),
   registrarId:          z.coerce.number().optional().nullable(),
+}).superRefine((values, ctx) => {
+  if (!values.endDate?.startsWith('9999') && dateRangeError(values.effectiveDate, values.endDate)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['endDate'],
+      message: 'La fecha fin no puede ser anterior a la fecha de vigencia.',
+    });
+  }
 });
 
 type FormValues = z.input<typeof schema>;
@@ -833,7 +842,13 @@ export function PersonnelActionForm({
 
   // Validación de pasos del wizard: solo verifica que los campos mínimos de navegación
   // estén presentes. La validación de negocio completa ocurre al hacer submit.
-  const step1Valid = (watchedActionTypeId ?? 0) > 0 && !resolvingEmployee && selectedPersonId != null;
+  const watchedEffectiveDate = form.watch('effectiveDate');
+  const watchedEndDate = form.watch('endDate');
+  const endBeforeEffective =
+    useEndDate && !!watchedEndDate && !watchedEndDate.startsWith('9999') && !!dateRangeError(watchedEffectiveDate, watchedEndDate);
+  const endLimit = useEndDate && watchedEndDate && !watchedEndDate.startsWith('9999') ? watchedEndDate : undefined;
+  const effectiveDateMax = endLimit && (!maxDate || endLimit < maxDate) ? endLimit : maxDate;
+  const step1Valid = (watchedActionTypeId ?? 0) > 0 && !resolvingEmployee && selectedPersonId != null && !endBeforeEffective;
   const step2Valid = true; // todos los campos del paso 2 son opcionales
 
   const canProceedStep = (step: number): boolean => {
@@ -1233,7 +1248,13 @@ export function PersonnelActionForm({
                 <FormItem>
                   <FormLabel>Fecha de Vigencia</FormLabel>
                   <FormControl>
-                    <Input type="date" {...field} value={field.value ?? ''} max={maxDate} disabled={isBusy} />
+                    <Input
+                      type="date"
+                      {...field}
+                      value={field.value ?? ''}
+                      max={effectiveDateMax}
+                      disabled={isBusy}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -1280,6 +1301,9 @@ export function PersonnelActionForm({
                     )}
                     {useEndDate && maxDate && (
                       <p className="text-xs text-muted-foreground">Registro histórico: debe ser anterior a hoy.</p>
+                    )}
+                    {endBeforeEffective && !form.formState.errors.endDate && (
+                      <p className="text-xs text-destructive">La fecha fin no puede ser anterior a la fecha de vigencia.</p>
                     )}
                     <FormMessage />
                   </FormItem>

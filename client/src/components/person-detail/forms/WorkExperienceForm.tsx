@@ -90,6 +90,10 @@ const workExperienceFormSchema = z
       path: ["endDate"],
     }
   )
+  .refine((data) => data.isCurrent || !data.endDate || !data.startDate || data.endDate >= data.startDate, {
+    message: "La fecha de finalización no puede ser anterior a la fecha de inicio",
+    path: ["endDate"],
+  })
   .refine((data) => !data.startDate || new Date(data.startDate) <= new Date(), {
     message: "La fecha de inicio no puede ser mayor a la fecha actual",
     path: ["startDate"],
@@ -387,6 +391,7 @@ export default function WorkExperienceForm({
                     <Input
                       {...field}
                       type="date"
+                      min={form.watch("startDate") || undefined}
                       data-testid="input-end-date"
                     />
                   </FormControl>

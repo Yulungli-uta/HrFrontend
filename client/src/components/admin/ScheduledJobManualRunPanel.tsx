@@ -136,11 +136,11 @@ export default function ScheduledJobManualRunPanel({ job }: { job: ScheduledJobI
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1">
               <Label htmlFor="mr-from">Fecha desde *</Label>
-              <Input id="mr-from" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              <Input id="mr-from" type="date" max={toDate || undefined} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="mr-to">Fecha hasta *</Label>
-              <Input id="mr-to" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              <Input id="mr-to" type="date" min={fromDate || undefined} value={toDate} onChange={(e) => setToDate(e.target.value)} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="mr-emp">ID de empleado (opcional)</Label>
