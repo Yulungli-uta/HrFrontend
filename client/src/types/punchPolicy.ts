@@ -6,6 +6,9 @@ export type PunchLogResult =
   | 'EXTERNAL_ALLOWED'
   | 'REJECTED'
   | 'AUDIT_WOULD_REJECT'
+  // Control de dispositivo compartido (un dispositivo, una persona)
+  | 'AUDIT_DEVICE_SHARED'
+  | 'REJECTED_DEVICE_SHARED'
   // Eventos de la pantalla de picadas (Mode = CLIENT)
   | 'CLIENT_CLICK'
   | 'CLIENT_RETRY'
@@ -155,6 +158,15 @@ export interface PunchSettings {
   confirmWindowMinutes: number;
   /** Regímenes (principal vigente) que pueden picar fuera del campus, salvo desde redes excluidas. */
   exemptRegimes: string[];
+  /** Control de dispositivo compartido: OFF, AUDIT (solo registra) o ENFORCE (bloquea). */
+  deviceMode: PunchNetworkMode;
+  /** Minutos hacia atrás en que otra persona no debe haber picado desde el mismo dispositivo. */
+  deviceWindowMinutes: number;
+}
+
+export interface PunchDeviceSettings {
+  mode: PunchNetworkMode;
+  windowMinutes: number;
 }
 
 export interface PunchTimingSettings {
@@ -191,6 +203,8 @@ export const PUNCH_LOG_RESULT_LABELS: Record<PunchLogResult, string> = {
   EXTERNAL_ALLOWED: 'Picada externa autorizada',
   REJECTED: 'Rechazada',
   AUDIT_WOULD_REJECT: 'Se habría rechazado (modo registro)',
+  AUDIT_DEVICE_SHARED: 'Dispositivo compartido (registro)',
+  REJECTED_DEVICE_SHARED: 'Rechazada: dispositivo compartido',
   CLIENT_CLICK: 'El usuario pulsó el botón de marcar',
   CLIENT_RETRY: 'La pantalla reintentó el envío',
   CLIENT_SEND_FAILED: 'Falló el envío de la picada',

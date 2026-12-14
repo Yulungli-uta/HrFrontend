@@ -27,6 +27,7 @@ export type ReportType =
   | 'seniority-bonus-summary'
   | 'attendance-novelties'
   | 'punch-detail'
+  | 'punch-device-alerts'
   | 'night-hours-summary'
   | 'teacher-roster'
   | 'overtime-plan-daily'
@@ -291,6 +292,14 @@ export const REPORT_CONFIGS: Record<ReportType, ReportConfig> = {
     icon: 'Fingerprint',
     availableFormats: ['pdf', 'excel'],
     availableFilters: ['startDate', 'endDate', 'departmentId', 'laborRegimeId', 'employeeId', 'orientation'],
+  },
+  'punch-device-alerts': {
+    type: 'punch-device-alerts',
+    title: 'Alertas de dispositivo compartido en picadas',
+    description: 'Picadas web en las que otra persona ya había picado desde el mismo dispositivo dentro de la ventana configurada (requiere el permiso de consulta del control de picadas)',
+    icon: 'Fingerprint',
+    availableFormats: ['pdf', 'excel'],
+    availableFilters: ['startDate', 'endDate', 'departmentId', 'orientation'],
   },
   'night-hours-summary': {
     type: 'night-hours-summary',

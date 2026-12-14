@@ -10,6 +10,7 @@ import type { PagedResult } from '../core/pagination';
 import type {
   PunchAccessInfo,
   PunchAccessLogItem,
+  PunchDeviceSettings,
   PunchIpCheck,
   PunchNetwork,
   PunchNetworkMode,
@@ -84,4 +85,6 @@ export const PunchPolicyAPI = {
     apiFetch<PunchSettings>(`${BASE}/settings`, { method: 'PUT', ...json({ mode }) }),
   setTiming: (data: PunchTimingSettings): Promise<ApiResponse<PunchSettings>> =>
     apiFetch<PunchSettings>(`${BASE}/settings/timing`, { method: 'PUT', ...json(data) }),
+  setDeviceControl: (data: PunchDeviceSettings): Promise<ApiResponse<PunchSettings>> =>
+    apiFetch<PunchSettings>(`${BASE}/settings/device`, { method: 'PUT', ...json(data) }),
 };

@@ -37,3 +37,22 @@ export function useEffectivePolicyCount() {
     staleTime: 0,
   });
 }
+
+/** Resultados que registra el control de dispositivo compartido en la bitácora. */
+export const DEVICE_ALERT_RESULTS = ["AUDIT_DEVICE_SHARED", "REJECTED_DEVICE_SHARED"] as const;
+
+/** Alertas de dispositivo compartido (registradas + rechazadas) en el rango indicado. */
+export function useDeviceAlertCount(from: string, to: string) {
+  return useQuery({
+    queryKey: [...PUNCH_LOG_KEY, "deviceAlertCount", from, to],
+    queryFn: async () => {
+      const totals = await Promise.all(
+        DEVICE_ALERT_RESULTS.map(async (result) =>
+          unwrapApiResponse(await PunchPolicyAPI.log({ from, to, result, page: 1, pageSize: 1 })).totalCount
+        )
+      );
+      return { registered: totals[0], rejected: totals[1] };
+    },
+    staleTime: 0,
+  });
+}

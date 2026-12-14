@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardList, Loader2, RefreshCw } from "lucide-react";
+import { ClipboardList, FileSpreadsheet, Loader2, RefreshCw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { useReport } from "@/hooks/useReport";
 import { ActionIconButton } from "@/components/ui/action-icon-button";
 import { StatusBadge, type StatusTone } from "@/components/shared/StatusBadge";
 import { DataPagination } from "@/components/ui/DataPagination";
@@ -12,7 +14,7 @@ import { useMobileInfiniteList, withMobileList } from "@/hooks/pagination/useMob
 import { PunchPolicyAPI } from "@/lib/api/services/punchPolicy";
 import { unwrapApiResponse } from "@/lib/api/utils/error-handling";
 import type { PunchLogResult } from "@/types/punchPolicy";
-import { PUNCH_LOG_KEY } from "./punchQueries";
+import { DEVICE_ALERT_RESULTS, PUNCH_LOG_KEY } from "./punchQueries";
 import { addDays, formatDateTime, todayEcuador } from "@/lib/clock";
 import { EmployeeCombobox } from "@/components/ui/EmployeeCombobox";
 
@@ -22,6 +24,8 @@ const RESULTS: Record<PunchLogResult, { label: string; tone: StatusTone }> = {
   EXTERNAL_ALLOWED: { label: "Autorizada", tone: "success" },
   REJECTED: { label: "Rechazada", tone: "destructive" },
   AUDIT_WOULD_REJECT: { label: "Habría rechazado", tone: "warning" },
+  AUDIT_DEVICE_SHARED: { label: "Dispositivo compartido (registro)", tone: "warning" },
+  REJECTED_DEVICE_SHARED: { label: "Rechazada: dispositivo compartido", tone: "destructive" },
   CLIENT_CLICK: { label: "Pulsó el botón", tone: "primary" },
   CLIENT_RETRY: { label: "Reintento de envío", tone: "warning" },
   CLIENT_SEND_FAILED: { label: "Falló el envío", tone: "destructive" },
@@ -38,17 +42,34 @@ const RESULTS: Record<PunchLogResult, { label: string; tone: StatusTone }> = {
 /** Origen del registro: lo que informó el dispositivo, lo que decidió el servidor o el control de red. */
 const MODE_LABELS: Record<string, string> = { MANUAL: "Ajuste manual", CLIENT: "Dispositivo", SERVER: "Servidor", AUDIT: "Control de red", ENFORCE: "Control de red", OFF: "Control de red" };
 
-export default function PunchAccessLogTab() {
+/** Los eventos del control de dispositivo compartido usan los mismos modos que el control de red. */
+const originLabel = (result: string, mode: string): string =>
+  result.endsWith("_DEVICE_SHARED") ? "Control de dispositivo" : MODE_LABELS[mode] ?? mode;
+
+/** Etiquetas cortas del filtro en la pestaña de dispositivo, donde todos los resultados son del mismo control. */
+const DEVICE_FILTER_LABELS: Partial<Record<PunchLogResult, string>> = {
+  AUDIT_DEVICE_SHARED: "Registradas",
+  REJECTED_DEVICE_SHARED: "Rechazadas",
+};
+
+/**
+ * Bitácora de picadas. Con variant="device" muestra solo las alertas del control de dispositivo compartido
+ * y permite exportarlas para Talento Humano.
+ */
+export default function PunchAccessLogTab({ variant = "all" }: { variant?: "all" | "device" }) {
+  const isDevice = variant === "device";
+  const resultOptions: PunchLogResult[] = isDevice ? [...DEVICE_ALERT_RESULTS] : (Object.keys(RESULTS) as PunchLogResult[]);
   const queryClient = useQueryClient();
+  const { download, isDownloading } = useReport();
   const [from, setFrom] = useState(addDays(todayEcuador(), -7));
   const [to, setTo] = useState(todayEcuador());
-  const [result, setResult] = useState<string>(ALL);
+  const [result, setResult] = useState<string>(isDevice ? DEVICE_ALERT_RESULTS[0] : ALL);
   // Para revisar un caso concreto ("¿pulsó el botón?, ¿qué le respondió el servidor?") se filtra por empleado
   const [employeeId, setEmployeeId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const logKey = [...PUNCH_LOG_KEY, from, to, result, employeeId];
+  const logKey = [...PUNCH_LOG_KEY, variant, from, to, result, employeeId];
   const fetchLog = async (pg: number, size: number) =>
     unwrapApiResponse(await PunchPolicyAPI.log({ from, to, employeeId: employeeId ?? undefined, result: result === ALL ? undefined : result, page: pg, pageSize: size }));
   const mobile = useMobileInfiniteList<any>({ queryKey: logKey, fetchPage: fetchLog, pageSize, staleTime: 0 });
@@ -66,7 +87,7 @@ export default function PunchAccessLogTab() {
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <CardTitle>Bitácora de picadas</CardTitle>
+          <CardTitle>{isDevice ? "Alertas de dispositivo compartido" : "Bitácora de picadas"}</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <Input
               type="date"
@@ -111,14 +132,24 @@ export default function PunchAccessLogTab() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>Todos</SelectItem>
-                {(Object.keys(RESULTS) as PunchLogResult[]).map((r) => (
+                {!isDevice && <SelectItem value={ALL}>Todos</SelectItem>}
+                {resultOptions.map((r) => (
                   <SelectItem key={r} value={r}>
-                    {RESULTS[r].label}
+                    {(isDevice && DEVICE_FILTER_LABELS[r]) || RESULTS[r].label}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {isDevice && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isDownloading || !from || !to}
+                onClick={() => download({ type: "punch-device-alerts", format: "excel", filter: { startDate: from, endDate: to } })}
+              >
+                <FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden="true" /> Exportar alertas (Excel)
+              </Button>
+            )}
             <ActionIconButton icon={RefreshCw} label="Actualizar" touch onClick={() => queryClient.invalidateQueries({ queryKey: PUNCH_LOG_KEY })} />
           </div>
         </div>
@@ -135,7 +166,7 @@ export default function PunchAccessLogTab() {
         ) : (data?.items.length ?? 0) === 0 ? (
           <div className="empty-state">
             <ClipboardList className="empty-state-icon" aria-hidden="true" />
-            <p className="empty-state-title">Sin registros</p>
+            <p className="empty-state-title">{isDevice ? "Sin alertas en este rango" : "Sin registros"}</p>
           </div>
         ) : (
           <>
@@ -161,7 +192,7 @@ export default function PunchAccessLogTab() {
                       <TableCell>
                         <StatusBadge label={r.label} tone={r.tone} />
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{MODE_LABELS[l.mode] ?? l.mode}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{originLabel(l.result, l.mode)}</TableCell>
                       <TableCell className="max-w-[24rem] break-words text-xs text-muted-foreground">{l.detail ?? "—"}</TableCell>
                     </TableRow>
                   );
