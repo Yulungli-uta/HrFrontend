@@ -129,3 +129,15 @@ export function unwrapApiResponse<T>(
   }
   throw new Error(handleApiError(response.error, errorMsg));
 }
+
+/**
+ * Devuelve `data` o lanza un Error con el mensaje EXACTO del servidor (sin agregar detalles).
+ * Úsese con useQuery/useMutation y muestre `error.message`: `parseApiError` de `@/lib/error-handling`
+ * reemplaza el mensaje de un `Error` nativo por un texto genérico.
+ */
+export function unwrapServerMessage<T>(response: ApiResponse<T>, fallback = 'No se pudo completar la operación.'): T {
+  if (response.status === 'success') {
+    return response.data;
+  }
+  throw new Error(getServerErrorMessage(response.error) ?? response.error?.message ?? fallback);
+}

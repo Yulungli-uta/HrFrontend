@@ -30,7 +30,7 @@ export { API_CONFIG, resolveBaseUrl } from './core/config';
 export { createApiService, createCrudService } from './core/pagination';
 export type { PagedRequest, PagedResult } from './core/pagination';
 
-export { handleApiError, parseApiError, unwrapApiResponse } from './utils/error-handling';
+export { handleApiError, parseApiError, unwrapApiResponse, unwrapServerMessage } from './utils/error-handling';
 export { setAuthToken, getAuthToken, buildAuthHeader } from './utils/auth-token';
 
 // Seguridad
@@ -68,6 +68,7 @@ export type { AttendanceCalculationRequestDto as CvAttendanceRequestDto } from '
 // Planificación masiva de vacaciones
 export * from './services/massVacationPlans';
 export * from './services/userPreferences';
+export * from './services/notifications';
 export * from './services/punchPolicy';
 export * from './services/adUsers';
 
@@ -108,9 +109,13 @@ export {
 export type {
   TimePlanningCreateDTO,
   TimePlanningEmployeeCreateDTO,
-  TimePlanningEmployeeUpdateDTO,
-  TimePlanningExecutionCreateDTO,
-  TimePlanningExecutionUpdateDTO,
+  TimePlanningConflict,
+  TimePlanningConflictCheckRequest,
+  TimePlanningConflictCheckResponse,
+  TimePlanningCancelRequest,
+  MyTimePlanDto,
+  MyTimePlanSummaryDto,
+  MyTimePlanExecutionDto,
   TimePlanningOverviewFilter,
   TimePlanningOverviewItem,
   TimePlanningOverviewEmployee,

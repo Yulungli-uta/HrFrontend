@@ -39,6 +39,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import {
   TimePlanningsAPI,
+  unwrapServerMessage,
+  type TimePlanningConflictCheckRequest,
   ConfigHorasExtrasAPI,
   ParametersAPI,
   VistaDetallesEmpleadosAPI,
@@ -46,7 +48,9 @@ import {
 import { useRefTypesByCategory } from "@/hooks/useRefTypes";
 import { useAuth } from "@/features/auth";
 import { REF_TYPE_CATEGORIES } from "@/features/refTypeCategories";
-import { parseApiError } from "@/lib/error-handling";
+import { addDays, todayEcuador } from "@/lib/clock";
+import { formatDateOnly } from "@/lib/dateOnly";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { cn } from "@/lib/utils";
 import {
   Check,
@@ -224,21 +228,7 @@ export default function CreatePlanningDialog({
     return h * 60 + m;
   };
 
-  const toLocalISODate = (date: Date) => {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const d = String(date.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  };
-
-  const tomorrowLocalISO = () => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() + 1);
-    return toLocalISODate(d);
-  };
-
-  const MIN_START_DATE = tomorrowLocalISO();
+  const MIN_START_DATE = addDays(todayEcuador(), 1);
 
   const buildSlots = (fromHHMM: string, toHHMM: string, stepMin = 30) => {
     const out: string[] = [];
@@ -262,6 +252,22 @@ export default function CreatePlanningDialog({
     const e = minutesOfDay(endTime);
     return e > s ? e - s : 0;
   }, [startTime, endTime]);
+
+  const MIN_DURATION_MINUTES = 30;
+
+  // Validación en vivo: se muestra bajo los selectores y bloquea "Crear".
+  const timeError = useMemo(() => {
+    if (!startTime || !endTime) return null;
+    if (minutesOfDay(endTime) <= minutesOfDay(startTime)) return "La hora fin debe ser mayor a la hora inicio";
+    if (durationMinutes < MIN_DURATION_MINUTES) return `La duración mínima es de ${MIN_DURATION_MINUTES} minutos`;
+    return null;
+  }, [startTime, endTime, durationMinutes]);
+
+  const dateError = useMemo(() => {
+    if (startDate && startDate < MIN_START_DATE) return "La fecha de inicio debe ser a partir de mañana";
+    if (startDate && endDate && endDate < startDate) return "La fecha fin no puede ser menor a la fecha inicio";
+    return null;
+  }, [startDate, endDate, MIN_START_DATE]);
 
   const durationHours = useMemo(
     () => Number((durationMinutes / 60).toFixed(2)),
@@ -540,18 +546,11 @@ export default function CreatePlanningDialog({
   const validateBusinessRules = () => {
     if (!title.trim()) throw new Error("El título es obligatorio");
     if (!startDate || !endDate) throw new Error("Completa el rango de fechas");
-    if (startDate < MIN_START_DATE) {
-      throw new Error("La planificación solo puede iniciar a partir de mañana");
-    }
-    if (endDate < startDate) {
-      throw new Error("La fecha fin no puede ser menor a la fecha inicio");
-    }
+    if (dateError) throw new Error(dateError);
     if (!startTime || !endTime) {
       throw new Error("Define la hora de inicio y fin");
     }
-    if (durationMinutes <= 0) {
-      throw new Error("La hora fin debe ser mayor a la hora inicio");
-    }
+    if (timeError) throw new Error(timeError);
     if (!isPlanStatusesReady) {
       throw new Error("Los estados de planificación aún están cargando.");
     }
@@ -590,6 +589,42 @@ export default function CreatePlanningDialog({
     }
   };
 
+  const selectedEmployeeKey = useMemo(
+    () => selectedEmployees.map((x) => x.employeeID).sort((a, b) => a - b).join(","),
+    [selectedEmployees]
+  );
+
+  const conflictRequest = useMemo<TimePlanningConflictCheckRequest | null>(() => {
+    if (!open || !startDate || !endDate || !selectedEmployeeKey || timeError || dateError) return null;
+    return {
+      planType: toApiPlanType(planTypeUI),
+      startDate,
+      endDate,
+      startTime,
+      endTime,
+      employeeIds: selectedEmployeeKey.split(",").map(Number),
+    };
+  }, [open, planTypeUI, startDate, endDate, startTime, endTime, selectedEmployeeKey, timeError, dateError]);
+
+  const debouncedConflictRequest = useDebouncedValue(conflictRequest, 400);
+
+  const conflictQuery = useQuery({
+    queryKey: ["time-planning-conflicts", debouncedConflictRequest],
+    queryFn: async () => unwrapServerMessage(await TimePlanningsAPI.checkConflicts(debouncedConflictRequest!)),
+    enabled: debouncedConflictRequest !== null,
+    staleTime: 0,
+    retry: false,
+  });
+
+  const isCheckingConflicts =
+    conflictRequest !== null && (conflictRequest !== debouncedConflictRequest || conflictQuery.isFetching);
+  const conflicts =
+    conflictRequest !== null && conflictRequest === debouncedConflictRequest ? conflictQuery.data?.conflicts ?? [] : [];
+  const conflictErrors = conflicts.filter((c) => c.severity === "error");
+  const conflictWarnings = conflicts.filter((c) => c.severity !== "error");
+
+  const hasBlockingIssues = !!timeError || !!dateError || conflictErrors.length > 0 || isCheckingConflicts;
+
   const createMutation = useMutation({
     mutationFn: async () => {
       validateBusinessRules();
@@ -603,7 +638,6 @@ export default function CreatePlanningDialog({
         startTime: ensureTime(startTime),
         endTime: ensureTime(endTime),
         planStatusTypeID: plannedTypeId!,
-        createdBy: bossId,
         requiresApproval,
         employees: selectedEmployees.map((emp) => ({
           planID: 0,
@@ -646,7 +680,7 @@ export default function CreatePlanningDialog({
     onError: (e: unknown) => {
       toast({
         title: "Error",
-        description: parseApiError(e).message,
+        description: e instanceof Error ? e.message : "No se pudo crear la planificación.",
         variant: "destructive",
       });
     },
@@ -747,6 +781,12 @@ export default function CreatePlanningDialog({
                 </div>
               </div>
 
+              {dateError && (
+                <p className="text-sm text-destructive" role="alert">
+                  {dateError}
+                </p>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-2">
                   <Label>Hora inicio</Label>
@@ -788,6 +828,12 @@ export default function CreatePlanningDialog({
                   </Select>
                 </div>
               </div>
+
+              {timeError && (
+                <p className="text-sm text-destructive" role="alert">
+                  {timeError}
+                </p>
+              )}
 
               {planTypeUI === "OVERTIME" ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -994,6 +1040,47 @@ export default function CreatePlanningDialog({
                   )}
                 </div>
               </div>
+
+              {isCheckingConflicts && (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  Verificando conflictos...
+                </p>
+              )}
+
+              {conflictQuery.isError && conflictRequest !== null && !isCheckingConflicts && (
+                <p className="alert-warning text-sm">
+                  No se pudo verificar conflictos: {conflictQuery.error instanceof Error ? conflictQuery.error.message : "error desconocido"}
+                </p>
+              )}
+
+              {conflictErrors.length > 0 && (
+                <div className="alert-error space-y-1 text-sm" role="alert">
+                  <p className="font-semibold">Conflictos que impiden guardar</p>
+                  <ul className="list-disc space-y-1 pl-5">
+                    {conflictErrors.map((c, i) => (
+                      <li key={`${c.employeeId}-${c.date ?? "x"}-${i}`} className="break-words">
+                        <span className="font-medium">{c.fullName}</span>
+                        {c.date ? ` (${formatDateOnly(c.date)})` : ""}: {c.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {conflictWarnings.length > 0 && (
+                <div className="alert-warning space-y-1 text-sm">
+                  <p className="font-semibold">Advertencias</p>
+                  <ul className="list-disc space-y-1 pl-5">
+                    {conflictWarnings.map((c, i) => (
+                      <li key={`${c.employeeId}-${c.date ?? "x"}-${i}`} className="break-words">
+                        <span className="font-medium">{c.fullName}</span>
+                        {c.date ? ` (${formatDateOnly(c.date)})` : ""}: {c.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1008,7 +1095,7 @@ export default function CreatePlanningDialog({
 
             <Button
               onClick={() => createMutation.mutate()}
-              disabled={createMutation.isPending || !isPlanStatusesReady || !isEmployeeStatusesReady} aria-label="Agregar">
+              disabled={createMutation.isPending || !isPlanStatusesReady || !isEmployeeStatusesReady || hasBlockingIssues}>
               {createMutation.isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />

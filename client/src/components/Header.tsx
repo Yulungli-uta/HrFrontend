@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useLocation } from "wouter";
 import { ThemeToggle } from "./ThemeToggle";
+import NotificationBell from "@/components/notifications/NotificationBell";
 
 const DEBUG = import.meta.env.VITE_DEBUG_AUTH === "true";
 
@@ -84,6 +85,8 @@ export default function Header({
 
         {/* ── Derecha: tema + usuario ── */}
         <div className="flex items-center gap-1 sm:gap-2">
+
+          <NotificationBell />
 
           {/* Toggle de tema */}
           <ThemeToggle />

@@ -39,32 +39,6 @@ export interface TimePlanningEmployeeCreateDTO {
   actualMinutes?: number;
 }
 
-export interface TimePlanningEmployeeUpdateDTO {
-  planEmployeeID: number;
-  actualHours?: number;
-  actualMinutes?: number;
-  employeeStatusTypeID?: number;
-  isEligible?: boolean;
-}
-
-export interface TimePlanningExecutionCreateDTO {
-  planEmployeeID: number;
-  workDate: string;
-  startTime: string;
-  endTime: string;
-  comments?: string;
-  verifiedBy?: number;
-}
-
-export interface TimePlanningExecutionUpdateDTO {
-  executionID: number;
-  startTime?: string;
-  endTime?: string;
-  comments?: string;
-  verifiedBy?: number;
-  verifiedAt?: string;
-}
-
 export interface TimePlanningCreateDTO {
   planType: string;
   title: string;
@@ -77,17 +51,87 @@ export interface TimePlanningCreateDTO {
   factor?: number;
   owedMinutes?: number;
   planStatusTypeID: number;
-  createdBy: number;
   requiresApproval: boolean;
   employees?: TimePlanningEmployeeCreateDTO[];
+}
+
+export interface TimePlanningConflictCheckRequest {
+  planType: string;
+  startDate: string;
+  endDate: string;
+  /** HH:mm */
+  startTime: string;
+  /** HH:mm */
+  endTime: string;
+  employeeIds: number[];
+  excludePlanId?: number;
+}
+
+export interface TimePlanningConflict {
+  employeeId: number;
+  fullName: string;
+  date: string | null;
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export interface TimePlanningConflictCheckResponse {
+  conflicts: TimePlanningConflict[];
+}
+
+export interface TimePlanningCancelRequest {
+  /** Motivo obligatorio (5 a 500 caracteres). */
+  reason: string;
+}
+
+export interface MyTimePlanDto {
+  planId: number;
+  planEmployeeId: number;
+  planType: 'Overtime' | 'Recovery';
+  title: string;
+  description?: string | null;
+  startDate: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  overtimeType?: string | null;
+  factor?: number | null;
+  planStatus: string;
+  employeeStatus: string;
+  assignedMinutes: number;
+  actualMinutes: number;
+  createdByName?: string | null;
+  cancelReason?: string | null;
+  cancelledAt?: string | null;
+}
+
+export interface MyTimePlanSummaryDto {
+  pendingRecoveryMinutes: number;
+  plannedOvertimeMinutes: number;
+  executedOvertimeMinutes: number;
+  plannedRecoveryMinutes: number;
+  executedRecoveryMinutes: number;
+}
+
+export interface MyTimePlanExecutionDto {
+  executionId: number;
+  workDate: string;
+  startTime?: string | null;
+  endTime?: string | null;
+  totalMinutes: number;
+  holidayMinutes: number;
+  exceededMinutes?: number | null;
+  comments?: string | null;
 }
 
 // =============================================================================
 // API de Planificaciones de Tiempo
 // =============================================================================
 
+const TIME_PLANNINGS_BASE = '/api/v1/rh/planning/timePlannings';
+
 export const TimePlanningsAPI = {
-  ...createCrudService<any, TimePlanningCreateDTO>('/api/v1/rh/planning/timePlannings'),
+  ...createCrudService<any, TimePlanningCreateDTO>(TIME_PLANNINGS_BASE),
 
   /**
    * Obtiene planificaciones creadas por un jefe/responsable.
@@ -105,6 +149,47 @@ export const TimePlanningsAPI = {
 
   getByStatus: (statusTypeId: number): Promise<ApiResponse<any>> =>
     apiFetch<any>(`/api/v1/rh/planning/timePlannings/status/${statusTypeId}`),
+
+  /** POST /planning/timePlannings/check-conflicts — conflictos de una planificación propuesta. */
+  checkConflicts: (
+    payload: TimePlanningConflictCheckRequest
+  ): Promise<ApiResponse<TimePlanningConflictCheckResponse>> =>
+    apiFetch<TimePlanningConflictCheckResponse>(`${TIME_PLANNINGS_BASE}/check-conflicts`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  /** POST /planning/timePlannings/{planId}/cancel — cancela el plan completo (solo en estado Planificado). */
+  cancel: (planId: number, payload: TimePlanningCancelRequest): Promise<ApiResponse<any>> =>
+    apiFetch<any>(`${TIME_PLANNINGS_BASE}/${planId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  /** GET /planning/timePlannings/mine — planes del empleado del token (horas extra y recuperación). */
+  getMine: (
+    params: { page: number; pageSize: number; planType?: string; status?: string; from?: string; to?: string }
+  ): Promise<ApiResponse<PagedResult<MyTimePlanDto>>> => {
+    const qs = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) });
+    if (params.planType) qs.set('planType', params.planType);
+    if (params.status) qs.set('status', params.status);
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    return apiFetch<PagedResult<MyTimePlanDto>>(`${TIME_PLANNINGS_BASE}/mine?${qs.toString()}`);
+  },
+
+  /** GET /planning/timePlannings/mine/summary — totales del empleado del token. */
+  getMineSummary: (range: { from?: string; to?: string } = {}): Promise<ApiResponse<MyTimePlanSummaryDto>> => {
+    const qs = new URLSearchParams();
+    if (range.from) qs.set('from', range.from);
+    if (range.to) qs.set('to', range.to);
+    const query = qs.toString();
+    return apiFetch<MyTimePlanSummaryDto>(`${TIME_PLANNINGS_BASE}/mine/summary${query ? `?${query}` : ''}`);
+  },
+
+  /** GET /planning/timePlannings/mine/{planEmployeeId}/executions — ejecuciones propias (solo lectura). */
+  getMineExecutions: (planEmployeeId: number): Promise<ApiResponse<MyTimePlanExecutionDto[]>> =>
+    apiFetch<MyTimePlanExecutionDto[]>(`${TIME_PLANNINGS_BASE}/mine/${planEmployeeId}/executions`),
 };
 
 // =============================================================================
@@ -126,20 +211,6 @@ export const TimePlanningEmployeesAPI = {
    */
   getById: (id: number): Promise<ApiResponse<any>> =>
     apiFetch<any>(`/api/v1/rh/planning/employees/${id}`),
-
-  /**
-   * Actualiza un empleado en la planificación.
-   * PUT /planning/employees/{id}
-   * Nota: el backend no incluye planId en esta ruta.
-   */
-  update: (
-    id: number,
-    data: TimePlanningEmployeeUpdateDTO
-  ): Promise<ApiResponse<any>> =>
-    apiFetch<any>(`/api/v1/rh/planning/employees/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
 
   /**
    * Elimina un empleado de la planificación.
@@ -164,6 +235,13 @@ export const TimePlanningEmployeesAPI = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+
+  /** POST /planning/employees/{planEmployeeId}/cancel — cancela un empleado del plan (409 si no se puede). */
+  cancel: (planEmployeeId: number, payload: TimePlanningCancelRequest): Promise<ApiResponse<any>> =>
+    apiFetch<any>(`/api/v1/rh/planning/employees/${planEmployeeId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 // =============================================================================
@@ -174,32 +252,6 @@ export const TimePlanningExecutionsAPI = {
   getByPlanEmployee: (planEmployeeId: number): Promise<ApiResponse<any>> =>
     apiFetch<any>(`/api/v1/rh/planning/${planEmployeeId}/executions`),
 
-  registerWorkTime: (
-    planEmployeeId: number,
-    data: TimePlanningExecutionCreateDTO
-  ): Promise<ApiResponse<any>> =>
-    apiFetch<any>(`/api/v1/rh/planning/${planEmployeeId}/executions`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  getById: (planEmployeeId: number, id: number): Promise<ApiResponse<any>> =>
-    apiFetch<any>(`/api/v1/rh/planning/${planEmployeeId}/executions/${id}`),
-
-  update: (
-    planEmployeeId: number,
-    id: number,
-    data: TimePlanningExecutionUpdateDTO
-  ): Promise<ApiResponse<any>> =>
-    apiFetch<any>(`/api/v1/rh/planning/${planEmployeeId}/executions/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-
-  remove: (planEmployeeId: number, id: number): Promise<ApiResponse<void>> =>
-    apiFetch<void>(`/api/v1/rh/planning/${planEmployeeId}/executions/${id}`, {
-      method: 'DELETE',
-    }),
 };
 
 // =============================================================================

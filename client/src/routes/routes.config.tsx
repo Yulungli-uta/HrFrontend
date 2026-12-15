@@ -35,6 +35,8 @@ const AttendancePage = lazy(() => import("@/pages/Attendance"));
 const PayrollPage = lazy(() => import("@/pages/Payroll"));
 const SchedulesPage = lazy(() => import("@/pages/Schedules"));
 const OvertimePage = lazy(() => import("@/pages/Overtime"));
+const MyOvertimePlansPage = lazy(() => import("@/pages/MyOvertimePlans"));
+const NotificationsPage = lazy(() => import("@/pages/Notifications"));
 const OvertimePlanningPage = lazy(() => import("@/pages/OvertimePlanning"));
 const ReportsPage = lazy(() => import("@/pages/Reports"));
 const JustificationPage = lazy(() => import("@/pages/Justifications"));
@@ -480,6 +482,16 @@ export const routes: RouteConfig[] = [
     path: "/overtime",
     component: OvertimePage,
     requiredPath: "/overtime"
+  },
+  {
+    path: "/my-overtime",
+    component: MyOvertimePlansPage,
+    requiredPath: "/my-overtime"
+  },
+  {
+    path: "/notifications",
+    component: NotificationsPage,
+    requiredPath: "/notifications"
   },
   {
     path: "/overtime-planning",

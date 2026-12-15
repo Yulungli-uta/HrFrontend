@@ -24,8 +24,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import {
   TimePlanningEmployeesAPI,
@@ -37,9 +35,7 @@ import { REF_TYPE_CATEGORIES } from "@/features/refTypeCategories";
 import {
   RefreshCw,
   Download,
-  Edit,
-  Play,
-  Trash2,
+  Ban,
   User,
   Mail,
   Building,
@@ -52,7 +48,6 @@ import {
   Search,
   ClipboardList,
 } from "lucide-react";
-import { parseApiError } from "@/lib/error-handling";
 import { cn } from "@/lib/utils";
 import {
   Popover,
@@ -69,6 +64,7 @@ import {
 } from "@/components/ui/command";
 import { usePagedCombobox } from "@/hooks/usePagedCombobox";
 import { formatDate, formatTime } from "@/lib/clock";
+import CancelReasonDialog from "@/components/planning/CancelReasonDialog";
 
 interface TimePlanningEmployee {
   planEmployeeID?: number;
@@ -118,6 +114,8 @@ interface ExecutionRow {
 interface TimePlanningEmployeeFormProps {
   planningId: number;
   planningTitle: string;
+  /** Nombre del estado del plan: solo "Planificado" permite agregar o cancelar empleados. */
+  planStatusName?: string;
   onClose: () => void;
 }
 
@@ -131,9 +129,6 @@ const formatHM = (hours?: number, minutes?: number) => {
   return "0h";
 };
 
-const ensureTime = (hhmmOrHms: string) =>
-  hhmmOrHms.length === 5 ? `${hhmmOrHms}:00` : hhmmOrHms;
-
 function quote(v?: string) {
   if (!v && v !== "") return "";
   const s = String(v);
@@ -146,9 +141,14 @@ function quote(v?: string) {
 export default function TimePlanningEmployeeForm({
   planningId,
   planningTitle,
+  planStatusName,
   onClose,
 }: TimePlanningEmployeeFormProps) {
   const { toast } = useToast();
+  const isPlanned = planStatusName === "Planificado";
+  const [cancelTarget, setCancelTarget] = useState<TimePlanningEmployee | null>(null);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const [employees, setEmployees] = useState<TimePlanningEmployee[]>([]);
   const { data: employeeStatusTypes } = useRefTypesByCategory(REF_TYPE_CATEGORIES.EMPLOYEE_PLAN_STATUS);
@@ -266,46 +266,28 @@ export default function TimePlanningEmployeeForm({
     );
   };
 
-  const handleUpdateStatus = async (
-    planEmployeeID: number,
-    newStatusName: string
-  ) => {
+  const employeeStatusName = (employee: TimePlanningEmployee) =>
+    employee.employeeStatusName ??
+    employeeStatusTypes.find((x) => x.typeId === employee.employeeStatusTypeID)?.name ??
+    "";
+
+  const handleCancelEmployee = async (reason: string) => {
+    if (!cancelTarget?.planEmployeeID) return;
+    setIsCancelling(true);
+    setCancelError(null);
     try {
-      const statusType = employeeStatusTypes.find((s) => s.name === newStatusName);
-
-      if (!statusType) {
-        toast({
-          title: "Estado inválido",
-          description: "No se reconoce el estado",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      const resp = await TimePlanningEmployeesAPI.update(planEmployeeID, {
-        planEmployeeID,
-        employeeStatusTypeID: statusType.typeId,
-      });
-
+      const resp = await TimePlanningEmployeesAPI.cancel(cancelTarget.planEmployeeID, { reason });
       if (resp.status === "success") {
-        toast({
-          title: "Actualizado",
-          description: `Estado cambiado a "${newStatusName}"`,
-        });
+        toast({ title: "Empleado cancelado", description: "El empleado fue cancelado del plan." });
+        setCancelTarget(null);
         await loadEmployees();
       } else {
-        toast({
-          title: "Error",
-          description: resp.error.message,
-          variant: "destructive",
-        });
+        setCancelError(resp.error.message);
       }
-    } catch {
-      toast({
-        title: "Error",
-        description: "No se pudo actualizar el estado",
-        variant: "destructive",
-      });
+    } catch (e: unknown) {
+      setCancelError(e instanceof Error ? e.message : "No se pudo cancelar al empleado.");
+    } finally {
+      setIsCancelling(false);
     }
   };
 
@@ -338,10 +320,7 @@ export default function TimePlanningEmployeeForm({
         isEligible: true,
       };
 
-      const resp = await (TimePlanningEmployeesAPI as any).addEmployee(
-        planningId,
-        payload
-      );
+      const resp = await TimePlanningEmployeesAPI.addEmployee(payload);
 
       if (resp?.status === "success") {
         toast({
@@ -365,7 +344,7 @@ export default function TimePlanningEmployeeForm({
     } catch (e: unknown) {
       toast({
         title: "Error",
-        description: parseApiError(e).message,
+        description: e instanceof Error ? e.message : "No se pudo asignar el empleado.",
         variant: "destructive",
       });
     } finally {
@@ -449,6 +428,7 @@ export default function TimePlanningEmployeeForm({
             </div>
           </div>
 
+          {isPlanned ? (
           <div className="flex flex-col md:flex-row gap-2">
             <Popover open={employeeSearchOpen} onOpenChange={setEmployeeSearchOpen}>
               <PopoverTrigger asChild>
@@ -583,6 +563,11 @@ export default function TimePlanningEmployeeForm({
               )}
             </Button>
           </div>
+          ) : (
+            <p className="alert-info text-sm">
+              Solo se pueden agregar empleados mientras la planificación está en estado Planificado.
+            </p>
+          )}
         </div>
 
         {isLoading ? (
@@ -683,42 +668,25 @@ export default function TimePlanningEmployeeForm({
 
                               <DropdownMenuContent align="end" className="w-52">
                                 <DropdownMenuItem
-                                  onClick={() =>
-                                    handleUpdateStatus(employee.planEmployeeID!, "En Proceso")
-                                  }
-                                  className="text-xs"
-                                >
-                                  <Play className="h-3.5 w-3.5 mr-2" />
-                                  Iniciar trabajo
-                                </DropdownMenuItem>
-
-                                <DropdownMenuItem
-                                  onClick={() =>
-                                    handleUpdateStatus(employee.planEmployeeID!, "Ejecutado")
-                                  }
-                                  className="text-xs"
-                                >
-                                  <Edit className="h-3.5 w-3.5 mr-2" />
-                                  Marcar completado
-                                </DropdownMenuItem>
-
-                                <DropdownMenuItem
-                                  onClick={() =>
-                                    handleUpdateStatus(employee.planEmployeeID!, "Cancelado")
-                                  }
-                                  className="text-xs text-destructive"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5 mr-2" />
-                                  Cancelar
-                                </DropdownMenuItem>
-
-                                <DropdownMenuItem
                                   onClick={() => openExecFor(employee)}
                                   className="text-xs"
                                 >
                                   <List className="h-3.5 w-3.5 mr-2" />
-                                  Ver/Registrar ejecución
+                                  Ver ejecución
                                 </DropdownMenuItem>
+
+                                {isPlanned && employeeStatusName(employee) === "Asignado" && (
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      setCancelError(null);
+                                      setCancelTarget(employee);
+                                    }}
+                                    className="text-xs text-destructive"
+                                  >
+                                    <Ban className="h-3.5 w-3.5 mr-2" />
+                                    Cancelar
+                                  </DropdownMenuItem>
+                                )}
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </div>
@@ -752,11 +720,19 @@ export default function TimePlanningEmployeeForm({
           open={execDialogOpen}
           onOpenChange={setExecDialogOpen}
           employee={execForEmployee}
-          onChanged={async () => {
-            await loadEmployees();
-          }}
         />
       )}
+
+      <CancelReasonDialog
+        open={!!cancelTarget}
+        onOpenChange={(open) => { if (!open) setCancelTarget(null); }}
+        title="Cancelar empleado del plan"
+        description={`Se cancelará la participación de ${cancelTarget?.employeeName ?? "este empleado"} en la planificación.`}
+        confirmLabel="Cancelar empleado"
+        isPending={isCancelling}
+        errorMessage={cancelError}
+        onConfirm={handleCancelEmployee}
+      />
     </>
   );
 }
@@ -765,21 +741,14 @@ function ExecutionDialog({
   open,
   onOpenChange,
   employee,
-  onChanged,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   employee: TimePlanningEmployee;
-  onChanged: () => Promise<void> | void;
 }) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [rows, setRows] = useState<ExecutionRow[]>([]);
-
-  const [workDate, setWorkDate] = useState<string>("");
-  const [start, setStart] = useState<string>("18:00");
-  const [end, setEnd] = useState<string>("20:00");
-  const [comments, setComments] = useState<string>("");
 
   const loadExecutions = async () => {
     try {
@@ -816,90 +785,6 @@ function ExecutionDialog({
     }
   }, [open, employee?.planEmployeeID]);
 
-  const registerWork = async () => {
-    try {
-      if (!workDate) {
-        toast({
-          title: "Falta fecha",
-          description: "Selecciona la fecha de trabajo",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      const payload = {
-        planEmployeeID: employee.planEmployeeID!,
-        workDate,
-        startTime: ensureTime(start),
-        endTime: ensureTime(end),
-        comments: comments || undefined,
-      };
-
-      const r = await TimePlanningExecutionsAPI.registerWorkTime(
-        employee.planEmployeeID!,
-        payload
-      );
-
-      if (r.status === "success") {
-        toast({
-          title: "Registrado",
-          description: "Tiempo de trabajo guardado",
-        });
-
-        setComments("");
-        await loadExecutions();
-        await onChanged();
-      } else {
-        toast({
-          title: "Error",
-          description: r.error.message,
-          variant: "destructive",
-        });
-      }
-    } catch (e: unknown) {
-      toast({
-        title: "Error",
-        description: parseApiError(e).message,
-        variant: "destructive",
-      });
-    }
-  };
-
-  const updateEndTime = async (row: ExecutionRow, newEnd: string) => {
-    try {
-      const r = await TimePlanningExecutionsAPI.update(
-        row.planEmployeeID,
-        row.executionID,
-        {
-          executionID: row.executionID,
-          endTime: ensureTime(newEnd),
-        }
-      );
-
-      if (r.status === "success") {
-        toast({
-          title: "Actualizado",
-          description: "Hora fin actualizada",
-        });
-
-        await loadExecutions();
-        await onChanged();
-      } else {
-        toast({
-          title: "Error",
-          description: r.error.message,
-          variant: "destructive",
-        });
-      }
-    } catch (e: unknown) {
-      toast({
-        title: "Error",
-        description: parseApiError(e).message,
-        variant: "destructive",
-      });
-    }
-  };
-
   const total = rows.reduce(
     (acc, r) => {
       acc.total += r.totalMinutes || 0;
@@ -922,58 +807,11 @@ function ExecutionDialog({
             Ejecución — {employee.employeeName}
           </DialogTitle>
           <DialogDescription>
-            Registra o revisa minutos trabajados para este empleado.
+            Consulta de solo lectura. Las horas ejecutadas se calculan automáticamente con las picadas del empleado.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="border rounded-lg p-4 bg-card">
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              <div className="space-y-1">
-                <Label>Fecha</Label>
-                <Input
-                  type="date"
-                  value={workDate}
-                  onChange={(e) => setWorkDate(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1">
-                <Label>Hora inicio</Label>
-                <Input
-                  type="time"
-                  value={start}
-                  onChange={(e) => setStart(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1">
-                <Label>Hora fin</Label>
-                <Input
-                  type="time"
-                  value={end}
-                  onChange={(e) => setEnd(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1">
-                <Label>Comentarios</Label>
-                <Input
-                  placeholder="Opcional"
-                  value={comments}
-                  onChange={(e) => setComments(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="mt-3">
-              <Button size="sm" onClick={registerWork}>
-                <PlusCircle className="h-4 w-4 mr-2" />
-                Registrar tiempo
-              </Button>
-            </div>
-          </div>
-
           <div className="border rounded-lg overflow-hidden">
             <div className="overflow-x-auto">
               <Table>
@@ -981,7 +819,7 @@ function ExecutionDialog({
                   <TableRow>
                     <TableHead className="min-w-[110px]">Fecha</TableHead>
                     <TableHead className="min-w-[120px]">Inicio</TableHead>
-                    <TableHead className="min-w-[140px]">Fin</TableHead>
+                    <TableHead className="min-w-[120px]">Fin</TableHead>
                     <TableHead className="min-w-[110px]">Total</TableHead>
                     <TableHead className="hidden sm:table-cell">Reg.</TableHead>
                     <TableHead className="hidden sm:table-cell">HE</TableHead>
@@ -1027,24 +865,14 @@ function ExecutionDialog({
                             : "—"}
                         </TableCell>
 
-                        <TableCell>
-                          <Input
-                            type="time"
-                            defaultValue={
-                              r.endTime
-                                ? formatTime(r.endTime, "en-GB", {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                    hour12: false,
-                                  })
-                                : ""
-                            }
-                            className="h-8 w-[120px]"
-                            onBlur={(e) => {
-                              const val = e.target.value;
-                              if (val) updateEndTime(r, val);
-                            }}
-                          />
+                        <TableCell className="text-sm">
+                          {r.endTime
+                            ? formatTime(r.endTime, "en-GB", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                hour12: false,
+                              })
+                            : "—"}
                         </TableCell>
 
                         <TableCell className="text-sm">{r.totalMinutes}m</TableCell>

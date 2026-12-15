@@ -1,7 +1,7 @@
 // src/pages/Overtime.tsx
 import { RowAction } from "@/components/ui/row-action";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Card,
   CardHeader,
@@ -40,17 +40,20 @@ import {
   DialogContent,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, ChevronDown, Eye, Filter, Plus, Clock, TimerReset } from "lucide-react";
+import { Ban, Calendar, ChevronDown, Eye, Filter, Plus, Clock, TimerReset } from "lucide-react";
 
 import {
   TimePlanningsAPI,
+  unwrapServerMessage,
   type ApiResponse,
 } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/features/auth";
 import { REF_TYPE_CATEGORIES } from "@/features/refTypeCategories";
 import { useRefTypesByCategory } from "@/hooks/useRefTypes";
 import TimePlanningEmployeeForm from "@/components/forms/TimePlanningEmployeeForm";
 import CreatePlanningDialog from "@/components/planning/CreatePlanningDialog";
+import CancelReasonDialog from "@/components/planning/CancelReasonDialog";
 
 type TimePlanning = {
   planID: number;
@@ -138,6 +141,9 @@ export default function OvertimePage() {
   const [selectedPlan, setSelectedPlan] = useState<TimePlanning | null>(null);
   const [isEmployeesOpen, setIsEmployeesOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [cancelPlan, setCancelPlan] = useState<TimePlanning | null>(null);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const { data: planStatusesData } = useRefTypesByCategory(REF_TYPE_CATEGORIES.PLAN_STATUS);
   const planStatuses = planStatusesData as unknown as RefType[];
@@ -155,6 +161,19 @@ export default function OvertimePage() {
   });
 
   const plans = plansResp?.status === "success" ? plansResp.data || [] : [];
+
+  const statusNameOf = (statusId: number) => planStatuses.find((x) => x.typeId === statusId)?.name ?? "";
+
+  const cancelMutation = useMutation({
+    mutationFn: async ({ planId, reason }: { planId: number; reason: string }) =>
+      unwrapServerMessage(await TimePlanningsAPI.cancel(planId, { reason })),
+    onSuccess: () => {
+      toast({ title: "Planificación cancelada", description: "La planificación fue cancelada correctamente." });
+      setCancelPlan(null);
+      queryClient.invalidateQueries({ queryKey: ["time-plannings"] });
+      queryClient.invalidateQueries({ queryKey: ["my-time-plans"] });
+    },
+  });
 
   const filtered = useMemo(() => {
     return plans
@@ -186,7 +205,7 @@ export default function OvertimePage() {
     <div className="p-4 md:p-6 space-y-4">
       <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
         <div className="space-y-1">
-          <h1 className="text-xl md:text-2xl font-semibold">Planificaciones</h1>
+          <h1 className="text-xl md:text-2xl font-semibold">Planificación de horas extra (mi equipo)</h1>
           <p className="text-sm text-muted-foreground">
             Gestiona tus planificaciones de horas extra y recuperación.
           </p>
@@ -316,7 +335,21 @@ export default function OvertimePage() {
                       </TableCell>
 
                       <TableCell>
-                        <div className="flex justify-end">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          {statusNameOf(p.planStatusTypeID) === "Planificado" && (
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              className="h-8"
+                              onClick={() => {
+                                cancelMutation.reset();
+                                setCancelPlan(p);
+                              }}
+                            >
+                              <Ban className="h-4 w-4 mr-2" aria-hidden="true" />
+                              Cancelar planificación
+                            </Button>
+                          )}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button variant="outline" size="sm" className="h-8">
@@ -377,6 +410,7 @@ export default function OvertimePage() {
                 <TimePlanningEmployeeForm
                   planningId={selectedPlan.planID}
                   planningTitle={selectedPlan.title}
+                  planStatusName={statusNameOf(selectedPlan.planStatusTypeID)}
                   onClose={closeEmployees}
                 />
               </div>
@@ -384,6 +418,21 @@ export default function OvertimePage() {
           </DialogContent>
         </Dialog>
       )}
+
+      <CancelReasonDialog
+        open={!!cancelPlan}
+        onOpenChange={(open) => {
+          if (!open) setCancelPlan(null);
+        }}
+        title="Cancelar planificación"
+        description={`Se cancelará la planificación "${cancelPlan?.title ?? ""}" para todos los empleados asignados.`}
+        confirmLabel="Cancelar planificación"
+        isPending={cancelMutation.isPending}
+        errorMessage={cancelMutation.error instanceof Error ? cancelMutation.error.message : null}
+        onConfirm={(reason) => {
+          if (cancelPlan) cancelMutation.mutate({ planId: cancelPlan.planID, reason });
+        }}
+      />
 
       <CreatePlanningDialog
         open={isCreateOpen}
