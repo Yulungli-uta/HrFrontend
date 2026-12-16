@@ -15,6 +15,7 @@ import {
   Lock, Tag, Archive, UserPlus, Mail,
   Globe, Star, AlertTriangle, CheckCircle, Package, Truck, Wrench,
   Database, Server, Code, Key, RefreshCw, Download, Upload, History,
+  Vote, SlidersHorizontal, BarChart3, Presentation,
 } from "lucide-react";
 import { useAuth } from "@/features/auth";
 import { useMenuAccordion } from "@/hooks/useMenuAccordion";
@@ -61,6 +62,7 @@ const iconMap: Record<string, React.ComponentType<any>> = {
   Lock, Tag, Archive, UserPlus, Mail, Globe, Star, AlertTriangle,
   CheckCircle, Package, Truck, Wrench, Database, Server, Code, Key,
   RefreshCw, Download, Upload, History,
+  Vote, SlidersHorizontal, BarChart3, Presentation,
 };
 
 /* ─── Helper: construir subnodos recursivamente ──────────────────────────── */

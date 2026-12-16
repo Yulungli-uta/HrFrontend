@@ -145,6 +145,14 @@ const EmployeeSelfServicePage = lazy(() => import("@/pages/EmployeeSelfServicePa
 const HomeEntry = lazy(() => import("@/pages/HomeEntry"));
 const PreferencesPage = lazy(() => import("@/pages/Preferences"));
 const ResearchProjectsPage = lazy(() => import("@/pages/ResearchProjects"));
+const VotingEventsPage = lazy(() => import("@/pages/Voting/VotingEvents"));
+const VotingEventDetailPage = lazy(() => import("@/pages/Voting/VotingEventDetail"));
+const VotingEventQrPage = lazy(() => import("@/pages/Voting/VotingEventQr"));
+const VotingControlPage = lazy(() => import("@/pages/Voting/VotingControl"));
+const VotingControlDetailPage = lazy(() => import("@/pages/Voting/VotingControlDetail"));
+const VotingResultsPage = lazy(() => import("@/pages/Voting/VotingResults"));
+const VotingProjectorPage = lazy(() => import("@/pages/Voting/VotingProjector"));
+const VotingTimerPage = lazy(() => import("@/pages/Voting/VotingTimer"));
 const PublicationReviewPage = lazy(() => import("@/pages/PublicationReview"));
 const PunchControlPage = lazy(() => import("@/pages/PunchControl"));
 const MyCertificatesPage = lazy(() => import("@/pages/MyCertificatesPage"));
@@ -512,6 +520,15 @@ export const routes: RouteConfig[] = [
     requiredPath: "/publication-review",
     requiredRoles: ["Administrador", "R_PROYECTOS"]
   },
+  // Votaciones: el backend exige VOTING.* en modo estricto; aquí solo se oculta la ruta por menú.
+  { path: "/voting/events", component: VotingEventsPage, requiredPath: "/voting/events" },
+  { path: "/voting/events/:id", component: VotingEventDetailPage, requiredPath: "/voting/events" },
+  { path: "/voting/events/:id/qr", component: VotingEventQrPage, requiredPath: "/voting/events" },
+  { path: "/voting/control", component: VotingControlPage, requiredPath: "/voting/control" },
+  { path: "/voting/control/:id", component: VotingControlDetailPage, requiredPath: "/voting/control" },
+  { path: "/voting/results", component: VotingResultsPage, requiredPath: "/voting/results" },
+  { path: "/voting/projector", component: VotingProjectorPage, requiredPath: "/voting/projector" },
+  { path: "/voting/timer", component: VotingTimerPage, requiredPath: "/voting/timer" },
   {
     path: "/justifications",
     component: JustificationPage,
