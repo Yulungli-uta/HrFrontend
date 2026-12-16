@@ -148,6 +148,7 @@ const ResearchProjectsPage = lazy(() => import("@/pages/ResearchProjects"));
 const VotingEventsPage = lazy(() => import("@/pages/Voting/VotingEvents"));
 const VotingEventDetailPage = lazy(() => import("@/pages/Voting/VotingEventDetail"));
 const VotingEventQrPage = lazy(() => import("@/pages/Voting/VotingEventQr"));
+const VotingParticipantsPage = lazy(() => import("@/pages/Voting/VotingParticipants"));
 const VotingControlPage = lazy(() => import("@/pages/Voting/VotingControl"));
 const VotingControlDetailPage = lazy(() => import("@/pages/Voting/VotingControlDetail"));
 const VotingResultsPage = lazy(() => import("@/pages/Voting/VotingResults"));
@@ -524,6 +525,7 @@ export const routes: RouteConfig[] = [
   { path: "/voting/events", component: VotingEventsPage, requiredPath: "/voting/events" },
   { path: "/voting/events/:id", component: VotingEventDetailPage, requiredPath: "/voting/events" },
   { path: "/voting/events/:id/qr", component: VotingEventQrPage, requiredPath: "/voting/events" },
+  { path: "/voting/events/:id/participants", component: VotingParticipantsPage, requiredPath: "/voting/results" },
   { path: "/voting/control", component: VotingControlPage, requiredPath: "/voting/control" },
   { path: "/voting/control/:id", component: VotingControlDetailPage, requiredPath: "/voting/control" },
   { path: "/voting/results", component: VotingResultsPage, requiredPath: "/voting/results" },

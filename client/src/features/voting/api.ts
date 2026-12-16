@@ -5,6 +5,7 @@
 import { apiFetch } from "@/lib/api/core/fetch";
 import { unwrapServerMessage } from "@/lib/api/utils/error-handling";
 import type {
+  ConsentDocument,
   ControlEventListItem,
   ControlState,
   DisplayState,
@@ -18,6 +19,7 @@ import type {
   OptionSave,
   QuestionSave,
   Results,
+  ParticipantsPage,
   ResultsScope,
   TestDataDeleted,
   VotingOption,
@@ -101,6 +103,21 @@ export const VotingAPI = {
   changeStatus: (eventId: number, status: EventStatus) => send<EventDetail>("POST", `/events/${eventId}/status`, { status }),
   getEventQr: (eventId: number) => get<EventQr>(`/events/${eventId}/qr`),
   regeneratePublicCode: (eventId: number) => send<EventDetail>("POST", `/events/${eventId}/public-code`),
+  /** Carga o reemplaza el PDF de consentimiento (multipart, campo `file`; máximo 5 MB). */
+  uploadConsentDocument: async (eventId: number, file: File): Promise<ConsentDocument> => {
+    const body = new FormData();
+    body.append("file", file);
+    return unwrapServerMessage(await apiFetch<ConsentDocument>(`${BASE}/events/${eventId}/consent-document`, { method: "POST", body }));
+  },
+  /** PDF de consentimiento con la sesión del usuario (blob) para verlo en una pestaña nueva. */
+  getConsentDocument: async (eventId: number): Promise<Blob> => {
+    const response = await apiFetch<Blob>(`${BASE}/events/${eventId}/consent-document`, {
+      method: "GET",
+      headers: { Accept: "application/pdf" },
+    });
+    return unwrapServerMessage(response, "No se pudo abrir el documento de consentimiento.");
+  },
+  deleteConsentDocument: (eventId: number) => send<void>("DELETE", `/events/${eventId}/consent-document`),
   deleteTestData: (eventId: number) => send<TestDataDeleted>("DELETE", `/events/${eventId}/test-data`),
 
   createQuestion: (eventId: number, data: QuestionSave) => send<VotingQuestion>("POST", `/events/${eventId}/questions`, data),
@@ -143,6 +160,22 @@ export const VotingAPI = {
   // ---- Resultados (VOTING.RESULTS) ----
   resultEvents: () => get<EventSummary[]>("/results/events"),
   getResults: (eventId: number, scope: ResultsScope) => get<Results>(`/events/${eventId}/results?scope=${scope}`),
+
+  /** Una página de participantes (solo datos del participante). `pageSize` máx. 100. */
+  getParticipants: (eventId: number, scope: ResultsScope, search: string, page: number, pageSize: number) => {
+    const qs = new URLSearchParams({ scope, page: String(page), pageSize: String(pageSize) });
+    if (search.trim()) qs.set("search", search.trim());
+    return get<ParticipantsPage>(`/events/${eventId}/participants?${qs.toString()}`);
+  },
+
+  /** Descarga la lista de participantes en Excel (blob). */
+  exportParticipants: async (eventId: number, scope: ResultsScope): Promise<Blob> => {
+    const response = await apiFetch<Blob>(`${BASE}/events/${eventId}/participants/export?scope=${scope}`, {
+      method: "GET",
+      headers: { Accept: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+    });
+    return unwrapServerMessage(response, "No se pudo generar el Excel.");
+  },
 
   /** Descarga el acta con la sesión del usuario (blob). */
   exportResults: async (eventId: number, scope: ResultsScope, format: ExportFormat): Promise<Blob> => {

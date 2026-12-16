@@ -1,7 +1,7 @@
 // Votaciones > Eventos > detalle: configuración, preguntas y opciones, estado, QR y datos de prueba.
 import { useState } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, Eraser, Pencil, Plus, QrCode, RefreshCw, SlidersHorizontal, Vote } from "lucide-react";
+import { ArrowLeft, Eraser, Pencil, Plus, QrCode, RefreshCw, SlidersHorizontal, Users, Vote } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/ui/page-header";
@@ -211,6 +211,13 @@ export default function VotingEventDetailPage({ id }: { id?: string }) {
                 <QrCode aria-hidden="true" /> Generar QR
               </Link>
             </Button>
+            {event.questions.some((q) => q.isParticipantData) && (
+              <Button variant="outline" asChild>
+                <Link href={`/voting/events/${event.eventId}/participants`}>
+                  <Users aria-hidden="true" /> Participantes
+                </Link>
+              </Button>
+            )}
             {event.status === "Ready" && (
               <Button variant="outline" asChild>
                 <Link href={`/voting/control/${event.eventId}`}>

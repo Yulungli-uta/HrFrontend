@@ -40,7 +40,18 @@ export function EventSummaryCard({ event: e }: { event: EventDetail }) {
               {e.enforceIpLimit && <StatusBadge tone="info">Un voto por IP</StatusBadge>}
             </span>
           </Item>
-          <Item label="Consentimiento">{e.consentVersion ? `Versión ${e.consentVersion}` : "No configurado"}</Item>
+          <Item label="Consentimiento">
+            {e.requiresConsent ? (
+              <span className="flex flex-wrap gap-1">
+                <StatusBadge tone="info">Requerido</StatusBadge>
+                {e.consentVersion && <StatusBadge tone="neutral">{`Versión ${e.consentVersion}`}</StatusBadge>}
+                {e.consentText && <StatusBadge tone="neutral">Con texto</StatusBadge>}
+                {e.consentDocument && <StatusBadge tone="neutral">{`PDF: ${e.consentDocument.fileName}`}</StatusBadge>}
+              </span>
+            ) : (
+              "No requerido"
+            )}
+          </Item>
           <Item label="Retención de datos">{e.dataRetentionDays === null ? "Sin definir" : `${e.dataRetentionDays} días`}</Item>
           {e.description && (
             <div className="min-w-0 sm:col-span-2 lg:col-span-3">

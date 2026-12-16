@@ -43,7 +43,7 @@ const valuesFrom = (q: VotingQuestion): QuestionFormValues => ({
   questionType: q.questionType,
   isRequired: q.isRequired,
   isUnique: q.isUnique,
-  isPersonalData: q.isPersonalData,
+  isParticipantData: q.isParticipantData,
   valueFormat: q.valueFormat ?? "",
   minSelections: String(q.minSelections),
   maxSelections: String(q.maxSelections),
@@ -377,21 +377,25 @@ export function QuestionFormDialog({ open, onOpenChange, eventId, question, lock
                   </FormItem>
                 )}
               />
-              <FormField
-                control={form.control}
-                name="isPersonalData"
-                render={({ field }) => (
-                  <FormItem className="flex items-start gap-2 space-y-0">
-                    <FormControl>
-                      <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(v === true)} disabled={busy} />
-                    </FormControl>
-                    <div className="space-y-1">
-                      <FormLabel className="font-normal">Pide datos personales</FormLabel>
-                      <FormDescription>Exige el texto de consentimiento en el evento.</FormDescription>
-                    </div>
-                  </FormItem>
-                )}
-              />
+              {(type === "Text" || type === "Integer" || type === "Decimal") && (
+                <FormField
+                  control={form.control}
+                  name="isParticipantData"
+                  render={({ field }) => (
+                    <FormItem className="flex items-start gap-2 space-y-0">
+                      <FormControl>
+                        <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(v === true)} disabled={busy} />
+                      </FormControl>
+                      <div className="space-y-1">
+                        <FormLabel className="font-normal">Dato del participante</FormLabel>
+                        <FormDescription>
+                          Cédula, nombre, correo…: se lista en Participantes, nunca junto a la opción votada.
+                        </FormDescription>
+                      </div>
+                    </FormItem>
+                  )}
+                />
+              )}
             </div>
 
             {serverError && (

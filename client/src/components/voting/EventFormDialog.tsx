@@ -17,6 +17,7 @@ import { parseApiError } from "@/lib/api/utils/error-handling";
 import { useSaveEvent, useVotingEvent } from "@/features/voting/hooks";
 import { emptyEventForm, eventFormSchema, splitDuration, toEventSave, type EventFormValues } from "@/features/voting/schemas";
 import type { EventDetail } from "@/features/voting/types";
+import { ConsentDocumentField } from "./ConsentDocumentField";
 
 interface EventFormDialogProps {
   open: boolean;
@@ -37,6 +38,7 @@ const valuesFrom = (e: EventDetail): EventFormValues => ({
   durationMinutes: String(splitDuration(e.durationSeconds).minutes),
   durationSeconds: String(splitDuration(e.durationSeconds).seconds),
   enforceIpLimit: e.enforceIpLimit,
+  requiresConsent: e.requiresConsent,
   consentText: e.consentText ?? "",
   consentVersion: e.consentVersion ?? "",
   dataRetentionDays: e.dataRetentionDays === null ? "" : String(e.dataRetentionDays),
@@ -66,6 +68,7 @@ export function EventFormDialog({ open, onOpenChange, eventId, onSaved }: EventF
 
   const readOnly = isEdit && existing !== null && existing.status !== "Draft";
   const consentFrozen = existing?.isLocked === true;
+  const requiresConsent = form.watch("requiresConsent");
   const busy = save.isPending;
   const loading = isEdit && detail.isLoading;
 
@@ -102,7 +105,7 @@ export function EventFormDialog({ open, onOpenChange, eventId, onSaved }: EventF
                 <p className="alert-warning text-sm">La configuración solo se edita mientras el evento está en borrador. Vuelva a borrador para modificarla.</p>
               )}
               {consentFrozen && !readOnly && (
-                <p className="alert-info text-sm">Hay envíos reales: la versión del consentimiento queda congelada.</p>
+                <p className="alert-info text-sm">Hay envíos reales: el consentimiento (requisito, texto, versión y PDF) queda congelado.</p>
               )}
 
               <fieldset disabled={readOnly || busy} className="min-w-0 space-y-4">
@@ -266,45 +269,70 @@ export function EventFormDialog({ open, onOpenChange, eventId, onSaved }: EventF
                   </div>
                 </div>
 
-                <FormGrid columns={2}>
+                <div className="space-y-3 rounded-md border border-border p-3">
+                  <p className="text-sm font-medium">Consentimiento</p>
                   <FormField
                     control={form.control}
-                    name="consentVersion"
+                    name="requiresConsent"
                     render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Versión del consentimiento</FormLabel>
+                      <FormItem className="flex items-start gap-2 space-y-0">
                         <FormControl>
-                          <Input {...field} maxLength={20} disabled={consentFrozen} />
+                          <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(v === true)} disabled={consentFrozen} />
                         </FormControl>
-                        <FormMessage />
+                        <div className="space-y-1">
+                          <FormLabel className="font-normal">Requiere consentimiento</FormLabel>
+                          <FormDescription>
+                            El votante debe leer y aceptar el consentimiento (texto y/o PDF) antes de ver el formulario.
+                          </FormDescription>
+                        </div>
                       </FormItem>
                     )}
                   />
-                  <FormField
-                    control={form.control}
-                    name="dataRetentionDays"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Retención de datos (días)</FormLabel>
-                        <FormControl>
-                          <Input {...field} inputMode="numeric" />
-                        </FormControl>
-                        <FormDescription>Opcional, entre 1 y 3650.</FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </FormGrid>
+                  {requiresConsent && (
+                    <>
+                      <FormField
+                        control={form.control}
+                        name="consentText"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Texto de consentimiento</FormLabel>
+                            <FormControl>
+                              <Textarea {...field} rows={4} maxLength={2000} disabled={consentFrozen} />
+                            </FormControl>
+                            <FormDescription>Escriba el texto, cargue el PDF o ambos: al menos uno es obligatorio para pasar a Listo.</FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="consentVersion"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Versión del consentimiento</FormLabel>
+                            <FormControl>
+                              <Input {...field} maxLength={20} disabled={consentFrozen} />
+                            </FormControl>
+                            <FormDescription>Obligatoria si hay texto (p. ej. 1.0). Queda registrada con cada voto.</FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <ConsentDocumentField eventId={eventId} document={existing?.consentDocument ?? null} disabled={readOnly || consentFrozen} />
+                    </>
+                  )}
+                </div>
+
                 <FormField
                   control={form.control}
-                  name="consentText"
+                  name="dataRetentionDays"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Texto de consentimiento</FormLabel>
+                      <FormLabel>Retención de datos (días)</FormLabel>
                       <FormControl>
-                        <Textarea {...field} rows={3} maxLength={2000} />
+                        <Input {...field} inputMode="numeric" />
                       </FormControl>
-                      <FormDescription>Obligatorio si alguna pregunta pide datos personales.</FormDescription>
+                      <FormDescription>Opcional, entre 1 y 3650.</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}

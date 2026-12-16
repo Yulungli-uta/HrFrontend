@@ -41,7 +41,17 @@ export interface EventSave {
   enforceMacLimit: boolean;
   consentText?: string | null;
   consentVersion?: string | null;
+  /** El votante debe aceptar el consentimiento (texto y/o PDF) antes de ver el formulario. */
+  requiresConsent: boolean;
   dataRetentionDays?: number | null;
+}
+
+/** Metadatos del PDF de consentimiento del evento (sin el contenido). */
+export interface ConsentDocument {
+  fileName: string;
+  sizeBytes: number;
+  /** Hora de Ecuador sin zona. */
+  uploadedAt: string;
 }
 
 export interface VotingOption {
@@ -72,7 +82,10 @@ export interface VotingQuestion {
   questionType: QuestionType;
   isRequired: boolean;
   isUnique: boolean;
+  /** Sin uso desde v1.3 (el consentimiento es por evento): el servidor siempre devuelve false. */
   isPersonalData: boolean;
+  /** La respuesta es un dato del participante (solo Texto, Entero y Decimal). */
+  isParticipantData: boolean;
   valueFormat: ValueFormat | null;
   minSelections: number;
   maxSelections: number;
@@ -97,6 +110,8 @@ export interface EventDetail extends EventListItem {
   enforceMacLimit: boolean;
   consentText: string | null;
   consentVersion: string | null;
+  requiresConsent: boolean;
+  consentDocument: ConsentDocument | null;
   dataRetentionDays: number | null;
   publicUrl: string | null;
   createdAt: string;
@@ -214,6 +229,26 @@ export interface Results {
   rejectedByReason: { reason: string; count: number }[];
   windows: VotingWindow[];
   questions: ResultQuestion[];
+  /** El evento tiene preguntas de dato del participante: se puede abrir la lista de Participantes. */
+  hasParticipantData: boolean;
+}
+
+export interface ParticipantColumn {
+  questionId: number;
+  text: string;
+}
+
+/** Una fila por envío: solo datos del participante, por id de pregunta (nunca votos ni hora). */
+export interface ParticipantRow {
+  values: Record<string, string>;
+}
+
+export interface ParticipantsPage {
+  columns: ParticipantColumn[];
+  items: ParticipantRow[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface EventQr {

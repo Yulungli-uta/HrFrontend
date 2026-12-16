@@ -1,5 +1,6 @@
 // Votaciones > Resultados: solo comisión. Totales, resultados por pregunta, rechazos y descarga del acta.
 import { useEffect, useState } from "react";
+import { Link } from "wouter";
 import { BarChart3, DoorOpen, FileSpreadsheet, FileText, Loader2, ShieldX, Users, ListChecks } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +16,7 @@ import { formatDateTime } from "@/lib/clock";
 import { useExportResults, useResultEvents, useResults } from "@/features/voting/hooks";
 import { rejectReasonLabel } from "@/features/voting/labels";
 import type { ExportFormat, ResultsScope } from "@/features/voting/types";
-import { EventPicker } from "@/components/voting/EventPicker";
+import { EventSearchPicker } from "@/components/voting/EventSearchPicker";
 import { ResultQuestionCard } from "@/components/voting/ResultQuestionCard";
 import { WindowHistory } from "@/components/voting/WindowHistory";
 
@@ -59,7 +60,7 @@ export default function VotingResultsPage() {
       <Card>
         <CardContent className="space-y-4 pt-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-            <EventPicker id="voting-results-event" events={list} value={eventId} onChange={setEventId} disabled={events.isLoading} />
+            <EventSearchPicker events={list} value={eventId} onChange={setEventId} isLoading={events.isLoading} />
             <div className="space-y-1.5 sm:w-52">
               <Label htmlFor="voting-results-scope">Alcance</Label>
               <Select value={scope} onValueChange={(v) => setScope(v as ResultsScope)}>
@@ -73,6 +74,13 @@ export default function VotingResultsPage() {
               </Select>
             </div>
             <ActionBar stackOnMobile={false} className="sm:ml-auto">
+              {data?.hasParticipantData && eventId !== null && (
+                <Button variant="outline" asChild>
+                  <Link href={`/voting/events/${eventId}/participants?scope=${scope}`}>
+                    <Users aria-hidden="true" /> Participantes
+                  </Link>
+                </Button>
+              )}
               <Button variant="outline" disabled={eventId === null || exporter.isPending} onClick={() => download("pdf")}>
                 {exporter.isPending && exporter.variables?.format === "pdf" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FileText aria-hidden="true" />}
                 Descargar acta PDF

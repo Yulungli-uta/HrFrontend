@@ -20,6 +20,7 @@ export const votingKeys = {
   controlList: ["voting", "control-list"] as const,
   display: (eventId: number) => ["voting", "display", eventId] as const,
   displayEvents: ["voting", "display-events"] as const,
+  participants: (eventId: number, scope: ResultsScope) => ["voting", "participants", eventId, scope] as const,
   results: (eventId: number, scope: ResultsScope) => ["voting", "results", eventId, scope] as const,
   resultEvents: ["voting", "result-events"] as const,
 };
@@ -54,6 +55,27 @@ export function useSaveEvent(eventId: number | null) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: votingKeys.all }),
   });
 }
+
+/** Carga o reemplaza el PDF de consentimiento del evento. */
+export function useUploadConsentDocument(eventId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => VotingAPI.uploadConsentDocument(eventId, file),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: votingKeys.all }),
+  });
+}
+
+/** Quita el PDF de consentimiento del evento. */
+export function useDeleteConsentDocument(eventId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => VotingAPI.deleteConsentDocument(eventId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: votingKeys.all }),
+  });
+}
+
+/** Descarga el PDF de consentimiento para abrirlo en una pestaña nueva. */
+export const useViewConsentDocument = () => useMutation({ mutationFn: (eventId: number) => VotingAPI.getConsentDocument(eventId) });
 
 export function useDeleteEvent() {
   const queryClient = useQueryClient();
@@ -218,6 +240,22 @@ export const useResults = (eventId: number | null, scope: ResultsScope) =>
       const open = query.state.data?.windows.some((w) => w.closedAt === null && w.secondsRemaining > 0);
       return open ? RESULTS_POLL_MS : false;
     },
+  });
+
+export const useParticipantsQuery = (
+  eventId: number | null, scope: ResultsScope, search: string, page: number, pageSize: number, enabled = true
+) =>
+  useQuery({
+    queryKey: [...votingKeys.participants(eventId ?? 0, scope), search, page, pageSize],
+    queryFn: () => VotingAPI.getParticipants(eventId as number, scope, search, page, pageSize),
+    enabled: enabled && eventId !== null,
+    placeholderData: (previous) => previous,
+    staleTime: 0,
+  });
+
+export const useExportParticipants = () =>
+  useMutation({
+    mutationFn: ({ eventId, scope }: { eventId: number; scope: ResultsScope }) => VotingAPI.exportParticipants(eventId, scope),
   });
 
 export const useExportResults = () =>

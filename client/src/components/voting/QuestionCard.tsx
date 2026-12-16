@@ -70,7 +70,7 @@ export function QuestionCard({
               <StatusBadge tone="primary">{QUESTION_TYPE_LABEL[q.questionType]}</StatusBadge>
               <StatusBadge tone={q.isRequired ? "info" : "neutral"}>{q.isRequired ? "Obligatoria" : "Opcional"}</StatusBadge>
               {q.isUnique && <StatusBadge tone="warning">No repetible</StatusBadge>}
-              {q.isPersonalData && <StatusBadge tone="danger">Datos personales</StatusBadge>}
+              {q.isParticipantData && <StatusBadge tone="info">Dato del participante</StatusBadge>}
               {q.hasAnswers && <StatusBadge tone="neutral">Con respuestas</StatusBadge>}
             </div>
             {rules.length > 0 && <p className="break-words text-xs text-muted-foreground">{rules.join(" · ")}</p>}
