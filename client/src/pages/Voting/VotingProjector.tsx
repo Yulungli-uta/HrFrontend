@@ -1,6 +1,9 @@
 // Votaciones > Proyector: QR grande y cuenta regresiva para mostrar en pantalla. Sin conteos.
 import { useEffect, useMemo, useState } from "react";
-import { Presentation } from "lucide-react";
+import { BarChart3, Presentation } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useHasRouteAccess } from "@/hooks/usePermission";
+import { EventResultsPresentation } from "@/components/voting/EventResultsPresentation";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { parseApiError } from "@/lib/api/utils/error-handling";
@@ -30,6 +33,23 @@ export default function VotingProjectorPage() {
   const current = state?.currentWindow ?? null;
   const isOpen = current !== null && current.closedAt === null && current.secondsRemaining > 0;
   const remaining = useServerCountdown(isOpen ? current.secondsRemaining : null, display.dataUpdatedAt);
+
+  // Al terminar el conteo, quien tiene acceso a Resultados los ve aquí mismo (conserva la pantalla completa).
+  // El backend vuelve a exigir VOTING.RESULTS; ocultar el botón es solo usabilidad.
+  const canSeeResults = useHasRouteAccess("/voting/results");
+  const [showResults, setShowResults] = useState(false);
+  // Alcance de la última ventana vista (prueba o real), para abrir los resultados que corresponden.
+  const [lastWasTest, setLastWasTest] = useState(false);
+  useEffect(() => {
+    if (current) setLastWasTest(current.isTest);
+  }, [current]);
+  useEffect(() => {
+    setShowResults(false);
+  }, [eventId]);
+  // Si se abre otra votación, se vuelve al QR.
+  useEffect(() => {
+    if (isOpen) setShowResults(false);
+  }, [isOpen]);
 
   // Si el servidor deja de informar la ventana al cerrarse, se recuerda que hubo una abierta para decir "cerrada".
   useEffect(() => {
@@ -73,7 +93,17 @@ export default function VotingProjectorPage() {
 
       {loadError && <p role="alert" className="alert-error text-sm">{loadError}</p>}
 
-      {state && (
+      {state && showResults && eventId !== null && (
+        <EventResultsPresentation
+          eventId={eventId}
+          scope={lastWasTest ? "test" : "real"}
+          onExit={() => setShowResults(false)}
+          exitLabel="Volver al QR"
+          startRevealed
+        />
+      )}
+
+      {state && !showResults && (
         <section aria-live="polite" className="flex flex-1 flex-col items-center justify-center gap-4 text-center sm:gap-6">
           <div>
             <h2 className="break-words text-2xl font-bold sm:text-4xl">{state.name}</h2>
@@ -81,7 +111,15 @@ export default function VotingProjectorPage() {
           </div>
 
           {ended || closed ? (
-            <p className="text-3xl font-bold sm:text-6xl">{ended ? "Votaciones cerradas" : "Votación cerrada"}</p>
+            <div className="flex flex-col items-center gap-6">
+              <p className="text-3xl font-bold sm:text-6xl">{ended ? "Votaciones cerradas" : "Votación cerrada"}</p>
+              {canSeeResults && (
+                <Button type="button" size="lg" className="h-auto px-8 py-4 text-xl sm:text-2xl" onClick={() => setShowResults(true)}>
+                  <BarChart3 className="h-6 w-6" aria-hidden="true" /> Ver resultados
+                  {lastWasTest ? " de la prueba" : ""}
+                </Button>
+              )}
+            </div>
           ) : (
             // Proyector apaisado: QR a la izquierda y cronómetro a la derecha; en vertical se apilan (QR primero).
             <div className="grid w-full flex-1 grid-cols-1 items-center gap-6 lg:grid-cols-2 lg:gap-10">

@@ -38,6 +38,10 @@ interface ResultsPresentationProps {
   index: number;
   onIndexChange: (index: number) => void;
   onExit: () => void;
+  /** Texto del botón de salida (por defecto "Salir de la presentación"). */
+  exitLabel?: string;
+  /** Empieza con los resultados visibles (sin pedir "Revelar resultados"). */
+  startRevealed?: boolean;
 }
 
 /** Opciones ordenadas por votos y las ganadoras (más de una si hay empate; ninguna si nadie votó). */
@@ -59,6 +63,7 @@ const MAX_SAMPLES = 600;
  */
 export function ResultsPresentation({
   eventName, isTest, updatedAt, questions, windows, totalSubmissions, syncKey, index, onIndexChange, onExit,
+  exitLabel = "Salir de la presentación", startRevealed = false,
 }: ResultsPresentationProps) {
   const total = questions.length;
   const current = Math.min(Math.max(index, 0), Math.max(total - 1, 0));
@@ -73,13 +78,16 @@ export function ResultsPresentation({
   const isVoting = openWindow !== null && (remaining ?? 0) > 0;
   const latestWindowId = windows.reduce((max, w) => Math.max(max, w.windowId), 0);
 
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useState(startRevealed);
   const [showLive, setShowLive] = useState(false);
   const [samples, setSamples] = useState<VoteSample[]>([]);
   const startedAt = useRef(performance.now());
 
-  // Cada ventana nueva empieza oculta y con su propia curva de participación.
+  // Cada ventana nueva (después de abrir la presentación) vuelve a ocultar los resultados y reinicia la curva.
+  const lastWindowRef = useRef(latestWindowId);
   useEffect(() => {
+    if (lastWindowRef.current === latestWindowId) return;
+    lastWindowRef.current = latestWindowId;
     setRevealed(false);
     setSamples([]);
     startedAt.current = performance.now();
@@ -156,7 +164,7 @@ export function ResultsPresentation({
             </div>
           )}
           <Button type="button" variant="outline" onClick={onExit}>
-            <Minimize aria-hidden="true" /> Salir de la presentación
+            <Minimize aria-hidden="true" /> {exitLabel}
           </Button>
         </div>
       </header>

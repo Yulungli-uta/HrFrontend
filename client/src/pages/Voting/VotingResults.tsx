@@ -20,7 +20,7 @@ import type { ExportFormat, ResultsScope } from "@/features/voting/types";
 import { EventSearchPicker } from "@/components/voting/EventSearchPicker";
 import { ResultQuestionCard } from "@/components/voting/ResultQuestionCard";
 import { WindowHistory } from "@/components/voting/WindowHistory";
-import { ResultsPresentation } from "@/components/voting/ResultsPresentation";
+import { EventResultsPresentation } from "@/components/voting/EventResultsPresentation";
 import { useFullscreen } from "@/features/voting/useFullscreen";
 
 export default function VotingResultsPage() {
@@ -31,7 +31,6 @@ export default function VotingResultsPage() {
   // La presentación se abre siempre; la pantalla completa se intenta encima. Si el navegador no la admite
   // (p. ej. iPhone) o la rechaza, la presentación ocupa la página igual.
   const [presenting, setPresenting] = useState(false);
-  const [slide, setSlide] = useState(0);
   // Al salir de pantalla completa con Esc se cierra también la presentación.
   const wasFullscreen = useRef(false);
   useEffect(() => {
@@ -45,7 +44,7 @@ export default function VotingResultsPage() {
     if (eventId === null && list.length === 1) setEventId(list[0].eventId);
   }, [eventId, list]);
 
-  const results = useResults(eventId, scope, presenting);
+  const results = useResults(eventId, scope);
   const data = results.data ?? null;
   const exporter = useExportResults();
 
@@ -64,7 +63,6 @@ export default function VotingResultsPage() {
   };
 
   const startPresentation = () => {
-    setSlide(0);
     setPresenting(true);
     if (fullscreen.supported && !fullscreen.active) void fullscreen.toggle();
   };
@@ -73,21 +71,10 @@ export default function VotingResultsPage() {
     if (fullscreen.active) void fullscreen.toggle();
   };
 
-  if (presenting && data) {
+  if (presenting && eventId !== null) {
     return (
       <div ref={fullscreen.ref} className="flex min-h-dvh flex-col overflow-y-auto bg-background p-4 sm:p-10">
-        <ResultsPresentation
-          eventName={data.name}
-          isTest={scope === "test"}
-          updatedAt={data.generatedAt}
-          windows={data.windows}
-          totalSubmissions={data.totalSubmissions}
-          syncKey={results.dataUpdatedAt}
-          questions={data.questions}
-          index={slide}
-          onIndexChange={setSlide}
-          onExit={exitPresentation}
-        />
+        <EventResultsPresentation eventId={eventId} scope={scope} onExit={exitPresentation} />
       </div>
     );
   }
