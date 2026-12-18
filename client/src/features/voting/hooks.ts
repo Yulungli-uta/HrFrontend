@@ -230,7 +230,8 @@ export const useDisplayState = (eventId: number | null) =>
 
 export const useResultEvents = () => useQuery({ queryKey: votingKeys.resultEvents, queryFn: VotingAPI.resultEvents });
 
-export const useResults = (eventId: number | null, scope: ResultsScope) =>
+/** `live`: consulta cada 3 s aunque no haya ventana abierta (presentación en pantalla). */
+export const useResults = (eventId: number | null, scope: ResultsScope, live = false) =>
   useQuery({
     queryKey: votingKeys.results(eventId ?? 0, scope),
     queryFn: () => VotingAPI.getResults(eventId as number, scope),
@@ -238,7 +239,7 @@ export const useResults = (eventId: number | null, scope: ResultsScope) =>
     staleTime: 0,
     refetchInterval: (query) => {
       const open = query.state.data?.windows.some((w) => w.closedAt === null && w.secondsRemaining > 0);
-      return open ? RESULTS_POLL_MS : false;
+      return open || live ? RESULTS_POLL_MS : false;
     },
   });
 

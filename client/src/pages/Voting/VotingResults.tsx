@@ -1,7 +1,8 @@
-// Votaciones > Resultados: solo comisión. Totales, resultados por pregunta, rechazos y descarga del acta.
-import { useEffect, useState } from "react";
+// Votaciones > Resultados: solo comisión. Totales, resultados por pregunta, rechazos, descarga del acta
+// y presentación en pantalla completa (una pregunta por pantalla con la opción ganadora).
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import { BarChart3, DoorOpen, FileSpreadsheet, FileText, Loader2, ShieldX, Users, ListChecks } from "lucide-react";
+import { BarChart3, DoorOpen, FileSpreadsheet, FileText, Loader2, Presentation, ShieldX, Users, ListChecks } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -19,11 +20,24 @@ import type { ExportFormat, ResultsScope } from "@/features/voting/types";
 import { EventSearchPicker } from "@/components/voting/EventSearchPicker";
 import { ResultQuestionCard } from "@/components/voting/ResultQuestionCard";
 import { WindowHistory } from "@/components/voting/WindowHistory";
+import { ResultsPresentation } from "@/components/voting/ResultsPresentation";
+import { useFullscreen } from "@/features/voting/useFullscreen";
 
 export default function VotingResultsPage() {
   const { toast } = useToast();
   const [eventId, setEventId] = useState<number | null>(null);
   const [scope, setScope] = useState<ResultsScope>("real");
+  const fullscreen = useFullscreen<HTMLDivElement>();
+  // La presentación se abre siempre; la pantalla completa se intenta encima. Si el navegador no la admite
+  // (p. ej. iPhone) o la rechaza, la presentación ocupa la página igual.
+  const [presenting, setPresenting] = useState(false);
+  const [slide, setSlide] = useState(0);
+  // Al salir de pantalla completa con Esc se cierra también la presentación.
+  const wasFullscreen = useRef(false);
+  useEffect(() => {
+    if (wasFullscreen.current && !fullscreen.active) setPresenting(false);
+    wasFullscreen.current = fullscreen.active;
+  }, [fullscreen.active]);
 
   const events = useResultEvents();
   const list = events.data ?? [];
@@ -31,7 +45,7 @@ export default function VotingResultsPage() {
     if (eventId === null && list.length === 1) setEventId(list[0].eventId);
   }, [eventId, list]);
 
-  const results = useResults(eventId, scope);
+  const results = useResults(eventId, scope, presenting);
   const data = results.data ?? null;
   const exporter = useExportResults();
 
@@ -49,8 +63,37 @@ export default function VotingResultsPage() {
     );
   };
 
+  const startPresentation = () => {
+    setSlide(0);
+    setPresenting(true);
+    if (fullscreen.supported && !fullscreen.active) void fullscreen.toggle();
+  };
+  const exitPresentation = () => {
+    setPresenting(false);
+    if (fullscreen.active) void fullscreen.toggle();
+  };
+
+  if (presenting && data) {
+    return (
+      <div ref={fullscreen.ref} className="flex min-h-dvh flex-col overflow-y-auto bg-background p-4 sm:p-10">
+        <ResultsPresentation
+          eventName={data.name}
+          isTest={scope === "test"}
+          updatedAt={data.generatedAt}
+          windows={data.windows}
+          totalSubmissions={data.totalSubmissions}
+          syncKey={results.dataUpdatedAt}
+          questions={data.questions}
+          index={slide}
+          onIndexChange={setSlide}
+          onExit={exitPresentation}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="container mx-auto space-y-4 p-4 sm:p-6">
+    <div ref={fullscreen.ref} className="container mx-auto space-y-4 p-4 sm:p-6">
       <PageHeader
         title="Resultados"
         description="Conteo y puntaje por pregunta. Solo la comisión tiene acceso."
@@ -74,6 +117,11 @@ export default function VotingResultsPage() {
               </Select>
             </div>
             <ActionBar stackOnMobile={false} className="sm:ml-auto">
+              {data && data.questions.length > 0 && (
+                <Button onClick={startPresentation}>
+                  <Presentation aria-hidden="true" /> Presentar resultados
+                </Button>
+              )}
               {data?.hasParticipantData && eventId !== null && (
                 <Button variant="outline" asChild>
                   <Link href={`/voting/events/${eventId}/participants?scope=${scope}`}>

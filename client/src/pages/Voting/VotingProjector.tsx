@@ -75,36 +75,46 @@ export default function VotingProjectorPage() {
 
       {state && (
         <section aria-live="polite" className="flex flex-1 flex-col items-center justify-center gap-4 text-center sm:gap-6">
-          <h2 className="break-words text-2xl font-bold sm:text-4xl">{state.name}</h2>
-          {state.location && <p className="text-base text-muted-foreground sm:text-xl">{state.location}</p>}
+          <div>
+            <h2 className="break-words text-2xl font-bold sm:text-4xl">{state.name}</h2>
+            {state.location && <p className="text-base text-muted-foreground sm:text-xl">{state.location}</p>}
+          </div>
 
-          {isOpen && remaining !== null ? (
-            <div className="flex flex-col items-center gap-2">
-              {current?.isTest && <StatusBadge tone="warning">VOTACIÓN DE PRUEBA</StatusBadge>}
-              <p className="text-lg font-medium sm:text-2xl">Tiempo para votar</p>
-              <CountdownClock seconds={remaining} size="xl" />
-              <p className="text-sm text-muted-foreground sm:text-lg">Duración de cada votación: {formatDuration(state.durationSeconds)}</p>
-            </div>
-          ) : ended ? (
-            <p className="text-3xl font-bold sm:text-6xl">Votaciones cerradas</p>
-          ) : closed ? (
-            <p className="text-3xl font-bold sm:text-6xl">Votación cerrada</p>
-          ) : notStarted ? (
-            <p className="text-2xl font-bold sm:text-5xl">La votación inicia el {formatEventDateTime(state.startsAt)}</p>
+          {ended || closed ? (
+            <p className="text-3xl font-bold sm:text-6xl">{ended ? "Votaciones cerradas" : "Votación cerrada"}</p>
           ) : (
-            <p className="text-3xl font-bold sm:text-5xl">Escanea para votar</p>
-          )}
+            // Proyector apaisado: QR a la izquierda y cronómetro a la derecha; en vertical se apilan (QR primero).
+            <div className="grid w-full flex-1 grid-cols-1 items-center gap-6 lg:grid-cols-2 lg:gap-10">
+              <div className="flex flex-col items-center gap-2">
+                {qrSrc ? (
+                  <div className="w-full max-w-[min(85vw,62dvh)] rounded-lg border border-border bg-white p-3">
+                    <img src={qrSrc} alt="Código QR para votar" className="h-auto w-full" />
+                  </div>
+                ) : (
+                  <p className="alert-warning text-sm">No hay QR disponible: falta configurar la URL pública de votaciones.</p>
+                )}
+                {state.publicUrl && <p className="break-all text-xs text-muted-foreground sm:text-sm">{state.publicUrl}</p>}
+              </div>
 
-          {!closed && (
-            <div className="flex w-full flex-col items-center gap-3">
-              {qrSrc ? (
-                <div className="w-full max-w-[min(80vw,28rem)] rounded-lg border border-border bg-white p-3">
-                  <img src={qrSrc} alt="Código QR para votar" className="h-auto w-full" />
-                </div>
-              ) : (
-                <p className="alert-warning text-sm">No hay QR disponible: falta configurar la URL pública de votaciones.</p>
-              )}
-              {state.publicUrl && <p className="break-all text-lg font-semibold sm:text-3xl">{state.publicUrl}</p>}
+              <div className="flex flex-col items-center gap-3">
+                {isOpen && remaining !== null ? (
+                  <>
+                    {current?.isTest && <StatusBadge tone="warning">VOTACIÓN DE PRUEBA</StatusBadge>}
+                    <p className="text-xl font-medium sm:text-3xl">Tiempo para votar</p>
+                    <CountdownClock seconds={remaining} size="lg" />
+                    <p className="text-lg text-muted-foreground sm:text-2xl">Escanea el código con la cámara de tu celular</p>
+                  </>
+                ) : notStarted ? (
+                  <p className="text-2xl font-bold sm:text-5xl">La votación inicia el {formatEventDateTime(state.startsAt)}</p>
+                ) : (
+                  <>
+                    <p className="text-3xl font-bold sm:text-5xl">Escanea para votar</p>
+                    <p className="text-lg text-muted-foreground sm:text-2xl">
+                      La votación se habilita al término de las presentaciones · {formatDuration(state.durationSeconds)} para votar
+                    </p>
+                  </>
+                )}
+              </div>
             </div>
           )}
         </section>
