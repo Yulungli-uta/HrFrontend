@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import type { PersonnelActionDetail } from '@/types/personnel-actions';
+import { weekdaysLabel } from '@/lib/attendanceControlFormat';
 
 function Field({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null;
@@ -22,6 +23,9 @@ const dateTime = (d?: string | null, t?: string | null) => (d ? `${d.slice(0, 10
 /** `children`: la situación actual y propuesta, debajo de los datos y separada por una línea. */
 export function ActionDataCard({ action: a, children }: { action: PersonnelActionDetail; children?: ReactNode }) {
   const effectiveTo = a.endDate && !a.endDate.startsWith('9999') ? a.endDate.slice(0, 10) : null;
+  const attendanceRange = a.attendanceTimeFrom && a.attendanceTimeTo
+    ? `${a.attendanceTimeFrom.slice(0, 5)}–${a.attendanceTimeTo.slice(0, 5)} · ${weekdaysLabel(a.attendanceWeekdays)}`
+    : null;
 
   return (
     <Card>
@@ -45,6 +49,7 @@ export function ActionDataCard({ action: a, children }: { action: PersonnelActio
             <Field label="Fecha de la acción" value={a.actionDate?.slice(0, 10)} />
             <Field label="Rige desde" value={a.effectiveDate?.slice(0, 10)} />
             <Field label="Hasta" value={effectiveTo} />
+            <Field label="Rango de asistencia" value={attendanceRange} />
             <Field label="Declaración juramentada" value={yesNo(a.swornDeclaration)} />
             <Field label="Posesión del puesto" value={yesNo(a.possessionEnabled)} />
             {a.notificationEnabled && (

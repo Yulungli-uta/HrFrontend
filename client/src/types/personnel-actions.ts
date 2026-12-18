@@ -128,6 +128,12 @@ export interface PersonnelActionDetail extends PersonnelActionSummary {
     actionTypeRequiresAdUserDisable?: boolean;
     actionTypeRequiresAdUserCreation?: boolean;
     actionTypeReachesVigente?: boolean;
+
+    /** Rango de horas de asistencia que cubre la acción (HH:mm:ss); ambas horas o ninguna. */
+    attendanceTimeFrom?: string | null;
+    attendanceTimeTo?: string | null;
+    /** 7 caracteres 0/1, lunes a domingo. */
+    attendanceWeekdays?: string | null;
 }
 
 /**
@@ -203,6 +209,13 @@ export interface CreatePersonnelActionRequest {
     /** Motivo de la licencia. En edición/corrección: null conserva lo guardado y 0 lo borra. */
     leaveReasonId?: number | null;
     notification?: PersonnelActionNotification | null;
+    /** Rango de horas de asistencia que cubre la acción (HH:mm:ss); ambas horas o ninguna. */
+    attendanceTimeFrom?: string | null;
+    attendanceTimeTo?: string | null;
+    /** 7 caracteres 0/1, lunes a domingo. */
+    attendanceWeekdays?: string | null;
+    /** Solo en edición/corrección: true borra el rango guardado. */
+    clearAttendanceRange?: boolean;
 }
 
 export interface UpdatePersonnelActionRequest

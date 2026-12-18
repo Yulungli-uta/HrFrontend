@@ -51,6 +51,9 @@ import { useRefTypesByCategory } from "@/hooks/useRefTypes";
 import { ActiveSchedulePicker } from "@/components/schedules/ActiveSchedulePicker";
 import { SubordinateEmployeePicker } from "@/components/employees/SubordinateEmployeePicker";
 import { ScheduleChangePlanDetailsModal } from "@/components/scheduleChangePlans/ScheduleChangePlanDetailsModal";
+import { ScheduleChangePlanExecutionDialog } from "@/components/scheduleChangePlans/ScheduleChangePlanExecutionDialog";
+import { ACTION_PERMISSIONS } from "@/features/actionPermissions";
+import { useActionPermission } from "@/hooks/useActionPermission";
 
 import {
   QUERY_KEY,
@@ -701,6 +704,7 @@ export default function ScheduleChangePlansPage() {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<number | "all">("all");
   const { employeeDetails, isLoading: isAuthLoading } = useAuth();
+  const { can } = useActionPermission();
 
   const bossId = employeeDetails?.employeeID ?? 0;
 
@@ -723,7 +727,7 @@ export default function ScheduleChangePlansPage() {
     infinite,
   } = usePaged<ScheduleChangePlanResponse>({
     queryKey: QUERY_KEY.join("-"),
-    queryFn: (params) => ScheduleChangePlansAPI.listPaged(params),
+    queryFn: (params) => ScheduleChangePlansAPI.listVisiblePaged(params),
     initialPageSize: 10,
   });
 
@@ -796,11 +800,7 @@ export default function ScheduleChangePlansPage() {
   const filteredPlans = useMemo(() => {
     const localSearch = currentParams.search?.trim().toLowerCase();
 
-    const source = bossId
-      ? items.filter((plan) => plan.requestedByBossID === bossId)
-      : items;
-
-    return source.filter((plan) => {
+    return items.filter((plan) => {
       const statusName =
         plan.statusName ||
         statusCatalog[plan.statusTypeID]?.label ||
@@ -822,7 +822,7 @@ export default function ScheduleChangePlansPage() {
 
       return haystack.includes(localSearch);
     });
-  }, [items, statusFilter, currentParams.search, bossId, schedulesMap, statusCatalog]);
+  }, [items, statusFilter, currentParams.search, schedulesMap, statusCatalog]);
 
   const stats = useMemo(() => {
     const approved = bossPlans.filter((plan: any) => {
@@ -891,13 +891,16 @@ export default function ScheduleChangePlansPage() {
           </p>
         </div>
 
-        <CreateScheduleChangePlanDialog
-          bossId={bossId}
-          open={isCreateOpen}
-          onOpenChange={setIsCreateOpen}
-          bossPlans={bossPlans}
-          statusCatalog={statusCatalog}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {can(ACTION_PERMISSIONS.SCHEDULE_CHANGE_PLANS_MANAGE) && <ScheduleChangePlanExecutionDialog />}
+          <CreateScheduleChangePlanDialog
+            bossId={bossId}
+            open={isCreateOpen}
+            onOpenChange={setIsCreateOpen}
+            bossPlans={bossPlans}
+            statusCatalog={statusCatalog}
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

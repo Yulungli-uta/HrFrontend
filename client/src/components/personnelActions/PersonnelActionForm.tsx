@@ -43,6 +43,8 @@ import { useRefTypesByCategory } from '@/hooks/useRefTypes';
 import { useEmployeeActiveRegimes } from '@/hooks/personnelActions/useEmployeeActiveRegimes';
 import { REF_TYPE_CATEGORIES } from '@/features/refTypeCategories';
 import { PersonSearchCombobox } from './PersonSearchCombobox';
+import { AttendanceRangeFields } from './AttendanceRangeFields';
+import { DEFAULT_WEEKDAYS } from '@/lib/attendanceControlFormat';
 import { DepartmentSelect } from '@/components/departments/DepartmentSelect';
 import { JobSelect } from '@/components/ui/JobSelect';
 import { PersonnelActionsAPI } from '@/lib/api/services/contracts';
@@ -93,6 +95,20 @@ function base64ToBlob(base64: string): Blob {
   return new Blob([bytes], { type: 'application/pdf' });
 }
 
+/** Valida el rango de horas de asistencia: ambas horas, hasta mayor que desde y al menos un día. */
+function attendanceRangeError(values: {
+  attendanceRangeEnabled?: boolean;
+  attendanceTimeFrom?: string;
+  attendanceTimeTo?: string;
+  attendanceWeekdays?: string;
+}): string {
+  if (!values.attendanceRangeEnabled) return '';
+  if (!values.attendanceTimeFrom || !values.attendanceTimeTo) return 'Indique la hora desde y la hora hasta.';
+  if (values.attendanceTimeTo <= values.attendanceTimeFrom) return 'La hora hasta debe ser posterior a la hora desde.';
+  if (!(values.attendanceWeekdays ?? '').includes('1')) return 'Seleccione al menos un día de la semana.';
+  return '';
+}
+
 const schema = z.object({
   employeeId:   z.coerce.number().nonnegative(),
   actionTypeId: z.coerce.number().positive('Requerido'),
@@ -133,6 +149,11 @@ const schema = z.object({
   notificationTime:      z.string().optional(),
   employeeSignatureDate: z.string().optional(),
   employeeSignatureTime: z.string().optional(),
+  // Rango de horas y días de asistencia que cubre la acción (opcional)
+  attendanceRangeEnabled: z.boolean().default(false),
+  attendanceTimeFrom:     z.string().optional(),
+  attendanceTimeTo:       z.string().optional(),
+  attendanceWeekdays:     z.string().optional(),
   // Responsables del documento
   dthDirectorId:        z.coerce.number().optional().nullable(),
   authorityNominatorId: z.coerce.number().optional().nullable(),
@@ -146,6 +167,10 @@ const schema = z.object({
       path: ['endDate'],
       message: 'La fecha fin no puede ser anterior a la fecha de vigencia.',
     });
+  }
+  const rangeMessage = attendanceRangeError(values);
+  if (rangeMessage) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['attendanceTimeTo'], message: rangeMessage });
   }
 });
 
@@ -216,6 +241,17 @@ function leaveAndNotificationDefaults(src?: Partial<PersonnelActionDetail>) {
     notificationTime:      toTimeInput(src?.notificationTime),
     employeeSignatureDate: toDateInput(src?.employeeSignatureDate),
     employeeSignatureTime: toTimeInput(src?.employeeSignatureTime),
+  };
+}
+
+/** Valores iniciales del rango de asistencia de la acción (por defecto lunes a viernes). */
+function attendanceRangeDefaults(src?: Partial<PersonnelActionDetail>) {
+  const enabled = !!src?.attendanceTimeFrom && !!src?.attendanceTimeTo;
+  return {
+    attendanceRangeEnabled: enabled,
+    attendanceTimeFrom:     toTimeInput(src?.attendanceTimeFrom),
+    attendanceTimeTo:       toTimeInput(src?.attendanceTimeTo),
+    attendanceWeekdays:     src?.attendanceWeekdays || DEFAULT_WEEKDAYS,
   };
 }
 
@@ -428,6 +464,7 @@ export function PersonnelActionForm({
       employeeTypeId:       defaultValues?.employeeTypeId ?? null,
       targetLaborRegimeRecordId: defaultValues?.targetLaborRegimeRecordId ?? null,
       ...leaveAndNotificationDefaults(defaultValues),
+      ...attendanceRangeDefaults(defaultValues),
       dthDirectorId:        defaultValues?.dthDirectorId ?? null,
       authorityNominatorId: defaultValues?.authorityNominatorId ?? null,
       elaboratorId:         defaultValues?.elaboratorId ?? null,
@@ -476,6 +513,7 @@ export function PersonnelActionForm({
       employeeTypeId:       defaultValues.employeeTypeId ?? null,
       targetLaborRegimeRecordId: defaultValues.targetLaborRegimeRecordId ?? null,
       ...leaveAndNotificationDefaults(defaultValues),
+      ...attendanceRangeDefaults(defaultValues),
       dthDirectorId:        defaultValues.dthDirectorId ?? null,
       authorityNominatorId: defaultValues.authorityNominatorId ?? null,
       elaboratorId:         defaultValues.elaboratorId ?? null,
@@ -491,6 +529,18 @@ export function PersonnelActionForm({
   const watchedEmployeeId       = form.watch('employeeId');
   const watchedActionDate       = form.watch('actionDate');
   const watchedNotificationEnabled = form.watch('notificationEnabled');
+  const watchedAttendanceEnabled   = form.watch('attendanceRangeEnabled');
+  const watchedAttendanceFrom      = form.watch('attendanceTimeFrom');
+  const watchedAttendanceTo        = form.watch('attendanceTimeTo');
+  const watchedAttendanceWeekdays  = form.watch('attendanceWeekdays');
+  const attendanceRangeMessage = watchedAttendanceFrom || watchedAttendanceTo
+    ? attendanceRangeError({
+        attendanceRangeEnabled: watchedAttendanceEnabled,
+        attendanceTimeFrom: watchedAttendanceFrom,
+        attendanceTimeTo: watchedAttendanceTo,
+        attendanceWeekdays: watchedAttendanceWeekdays,
+      })
+    : '';
   // Campos de origen que se precargaron solos desde la situación vigente del empleado: solo esos quedan de solo lectura.
   // Lo que el usuario elige a mano sigue siendo editable.
   const [autoFilledOrigin, setAutoFilledOrigin] = useState({ process: false, level: false, workplace: false });
@@ -714,6 +764,19 @@ export function PersonnelActionForm({
     setPersonHasNoEmployee(false);
   };
 
+  // Rango de asistencia: marcado envía las tres piezas; desmarcado en edición de una acción que ya tenía rango lo borra.
+  const hadAttendanceRange = !!defaultValues?.attendanceTimeFrom;
+  const buildAttendanceRangePayload = (values: FormValues) =>
+    values.attendanceRangeEnabled
+      ? {
+          attendanceTimeFrom: toTimeOnly(values.attendanceTimeFrom),
+          attendanceTimeTo: toTimeOnly(values.attendanceTimeTo),
+          attendanceWeekdays: values.attendanceWeekdays || DEFAULT_WEEKDAYS,
+        }
+      : isEdit && hadAttendanceRange
+        ? { clearAttendanceRange: true }
+        : {};
+
   const buildPayload = (values: FormValues, generateDocument: boolean): CreatePersonnelActionRequest => ({
     personId:     selectedPersonId ?? 0,
     employeeId:   values.employeeId,
@@ -761,6 +824,7 @@ export function PersonnelActionForm({
       employeeSignatureDate: values.notificationEnabled ? (values.employeeSignatureDate || null) : null,
       employeeSignatureTime: values.notificationEnabled ? toTimeOnly(values.employeeSignatureTime) : null,
     },
+    ...buildAttendanceRangePayload(values),
     generateDocument,
     isHistoricalEntry: !!maxDate,
   });
@@ -1309,6 +1373,19 @@ export function PersonnelActionForm({
                   </FormItem>
                 );
               }}
+            />
+
+            <AttendanceRangeFields
+              enabled={!!watchedAttendanceEnabled}
+              timeFrom={watchedAttendanceFrom ?? ''}
+              timeTo={watchedAttendanceTo ?? ''}
+              weekdays={watchedAttendanceWeekdays ?? DEFAULT_WEEKDAYS}
+              error={attendanceRangeMessage || form.formState.errors.attendanceTimeTo?.message}
+              disabled={isBusy}
+              onEnabledChange={(v) => form.setValue('attendanceRangeEnabled', v, { shouldDirty: true })}
+              onTimeFromChange={(v) => form.setValue('attendanceTimeFrom', v, { shouldDirty: true })}
+              onTimeToChange={(v) => form.setValue('attendanceTimeTo', v, { shouldDirty: true })}
+              onWeekdaysChange={(v) => form.setValue('attendanceWeekdays', v, { shouldDirty: true })}
             />
 
             {/* Declaración Juramentada: junto a "Especificar fecha de fin" */}

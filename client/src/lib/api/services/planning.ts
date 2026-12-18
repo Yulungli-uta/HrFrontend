@@ -20,6 +20,7 @@ import { handleApiError } from '../utils/error-handling';
 import { createApiService as createCrudService } from '../core/pagination';
 import type { ApiResponse } from '../core/fetch';
 import { PagedRequest, PagedResult } from '../core/pagination';
+import type { ScheduleChangePlanExecutionResult } from '@/types/attendanceControl';
 import type {
   CreateScheduleChangePlanRequest,
   ScheduleChangePlanResponse,
@@ -270,6 +271,23 @@ export const ScheduleChangePlansAPI = {
       `/schedule-change-plans?${qs.toString()}`
     );
   },
+
+  /** Planes visibles para el usuario, ya filtrados por el servidor (Talento Humano/administrador: todos; jefatura: los propios). */
+  listVisiblePaged: (
+    params: PagedRequest
+  ): Promise<ApiResponse<PagedResult<ScheduleChangePlanResponse>>> => {
+    const qs = new URLSearchParams({
+      page: String(params.page),
+      pageSize: String(params.pageSize),
+    });
+    return apiFetch<PagedResult<ScheduleChangePlanResponse>>(
+      `/schedule-change-plans/visible?${qs.toString()}`
+    );
+  },
+
+  /** Simula (dryRun=true) o ejecuta los planes aprobados cuya fecha efectiva llegó. Permiso SCHEDULE_CHANGE_PLANS.MANAGE. */
+  execute: (dryRun: boolean): Promise<ApiResponse<ScheduleChangePlanExecutionResult>> =>
+    apiFetch<ScheduleChangePlanExecutionResult>(`/schedule-change-plans/execute?dryRun=${dryRun}`, { method: 'POST' }),
 
   getByBoss: (bossId: number): Promise<ApiResponse<ScheduleChangePlanResponse[]>> =>
     apiFetch<ScheduleChangePlanResponse[]>(`/schedule-change-plans/boss/${bossId}`),

@@ -156,6 +156,10 @@ const VotingProjectorPage = lazy(() => import("@/pages/Voting/VotingProjector"))
 const VotingTimerPage = lazy(() => import("@/pages/Voting/VotingTimer"));
 const PublicationReviewPage = lazy(() => import("@/pages/PublicationReview"));
 const PunchControlPage = lazy(() => import("@/pages/PunchControl"));
+const AttendanceRulesPage = lazy(() => import("@/pages/AttendanceRules"));
+const AttendancePeriodsPage = lazy(() => import("@/pages/AttendancePeriods"));
+const ScheduleDayExceptionsPage = lazy(() => import("@/pages/ScheduleDayExceptions"));
+const AttendanceControlPage = lazy(() => import("@/pages/AttendanceControl"));
 const MyCertificatesPage = lazy(() => import("@/pages/MyCertificatesPage"));
 const MyInternalRequestsPage = lazy(() => import("@/pages/MyInternalRequestsPage"));
 const MyDocumentsPage = lazy(() => import("@/pages/MyDocumentsPage"));
@@ -486,6 +490,26 @@ export const routes: RouteConfig[] = [
     path: "/shedulerChangePlans",
     component: ScheduleChangePlansPage,
     requiredPath: "/shedulerChangePlans"
+  },
+  {
+    path: "/attendance-rules",
+    component: AttendanceRulesPage,
+    requiredPath: "/attendance-rules"
+  },
+  {
+    path: "/attendance-periods",
+    component: AttendancePeriodsPage,
+    requiredPath: "/attendance-periods"
+  },
+  {
+    path: "/schedule-day-exceptions",
+    component: ScheduleDayExceptionsPage,
+    requiredPath: "/schedule-day-exceptions"
+  },
+  {
+    path: "/attendance-control",
+    component: AttendanceControlPage,
+    requiredPath: "/attendance-control"
   },
   {
     path: "/overtime",

@@ -1,4 +1,6 @@
 // src/components/schedules/AssignScheduleForm.tsx
+import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
+import { UnsavedChangesDialog } from "@/components/ui/UnsavedChangesDialog";
 import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -133,8 +135,9 @@ export default function AssignScheduleForm({
         throw new Error("Usuario no autenticado");
       }
 
-      // Primero, si existe un horario anterior, lo actualizamos para que venza hoy
-      if (existingEmployeeSchedule && existingEmployeeSchedule.empScheduleId) {
+      // Primero, si existe un horario anterior, lo actualizamos para que venza hoy.
+      // En un horario especial no se vence: el servidor lo parte y el empleado vuelve al anterior al terminar.
+      if (mode === "catalog" && existingEmployeeSchedule && existingEmployeeSchedule.empScheduleId) {
         const updatePreviousSchedulePayload = {
           validTo: getToday(), // El horario anterior vence hoy
           updatedBy: currentUser.employeeID,
@@ -156,7 +159,7 @@ export default function AssignScheduleForm({
       const payload: Record<string, unknown> = {
         employeeId: employee!.employeeID,
         validFrom: data.validFrom,
-        validTo: data.validTo || getMaxDate(),
+        validTo: mode === "special" ? data.validTo : data.validTo || getMaxDate(),
         createdBy: currentUser.employeeID,
         createdAt: new Date().toISOString(),
         updatedBy: currentUser.employeeID,
@@ -187,7 +190,9 @@ export default function AssignScheduleForm({
       return createRes.data;
     },
     onSuccess: () => {
-      const message = existingEmployeeSchedule 
+      const message = mode === "special"
+        ? "Horario especial asignado exitosamente. Al terminar su vigencia el empleado volverá a su horario anterior."
+        : existingEmployeeSchedule 
         ? "Horario actualizado exitosamente. El horario anterior ha sido vencido."
         : "Horario asignado exitosamente";
       
@@ -212,7 +217,10 @@ export default function AssignScheduleForm({
     },
   });
 
-  const validityError = dateRangeError(formData.validFrom, formData.validTo, { fromLabel: "Válido Desde", toLabel: "Válido Hasta" });
+  const specialEndMissing = mode === "special" && (!formData.validTo || formData.validTo === getMaxDate());
+  const validityError = specialEndMissing
+    ? "Para un horario especial debe indicar la fecha de término (Válido Hasta)."
+    : dateRangeError(formData.validFrom, formData.validTo, { fromLabel: "Válido Desde", toLabel: "Válido Hasta" });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -253,8 +261,8 @@ export default function AssignScheduleForm({
       return;
     }
 
-    // Validar que la fecha de inicio sea al menos mañana si hay horario existente
-    if (existingEmployeeSchedule) {
+    // Validar que la fecha de inicio sea al menos mañana si hay horario existente (el especial puede iniciar hoy)
+    if (existingEmployeeSchedule && mode === "catalog") {
       const tomorrow = getTomorrow();
       if (formData.validFrom < tomorrow) {
         toast({
@@ -279,11 +287,20 @@ export default function AssignScheduleForm({
     onOpenChange(open);
   };
 
+  const guard = useDirtyCloseGuard(open, () => handleOpenChange(false));
+
   const hasExistingSchedule = !!existingEmployeeSchedule;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
+    <>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) handleOpenChange(true);
+        else guard.requestClose();
+      }}
+    >
+      <DialogContent {...guard.dirtyProps} className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {hasExistingSchedule ? "Reemplazar Horario" : "Asignar Horario"}
@@ -312,8 +329,8 @@ export default function AssignScheduleForm({
               <div className="text-sm text-muted-foreground mt-1">{employee?.email || "—"}</div>
             </div>
             <div>
-              <Label className="text-sm font-medium">Tipo</Label>
-              <div className="text-sm text-muted-foreground mt-1">{employee?.employeeType || "—"}</div>
+              <Label className="text-sm font-medium">Tipo de contrato</Label>
+              <div className="text-sm text-muted-foreground mt-1">{employee?.contractType || "—"}</div>
             </div>
           </div>
 
@@ -349,11 +366,17 @@ export default function AssignScheduleForm({
             <Label>Tipo de horario <span className="text-destructive">*</span></Label>
             <div className="flex gap-2 flex-wrap">
               <Button type="button" size="sm" variant={mode === "catalog" ? "default" : "outline"}
-                onClick={() => setMode("catalog")} disabled={assignScheduleMutation.isPending}>
+                onClick={() => {
+                  setMode("catalog");
+                  setFormData(f => ({ ...f, validTo: f.validTo || getMaxDate() }));
+                }} disabled={assignScheduleMutation.isPending}>
                 Horario del catálogo
               </Button>
               <Button type="button" size="sm" variant={mode === "special" ? "default" : "outline"}
-                onClick={() => setMode("special")} disabled={assignScheduleMutation.isPending}>
+                onClick={() => {
+                  setMode("special");
+                  setFormData(f => ({ ...f, validTo: f.validTo === getMaxDate() ? "" : f.validTo }));
+                }} disabled={assignScheduleMutation.isPending}>
                 Horario especial 
               </Button>
             </div>
@@ -496,30 +519,45 @@ export default function AssignScheduleForm({
                 onChange={(e) => setFormData(f => ({ ...f, validFrom: e.target.value }))}
                 required
                 disabled={assignScheduleMutation.isPending}
-                min={hasExistingSchedule ? getTomorrow() : getToday()}
+                min={hasExistingSchedule && mode === "catalog" ? getTomorrow() : getToday()}
                 max={formData.validTo && formData.validTo !== getMaxDate() ? formData.validTo : undefined}
               />
-              {hasExistingSchedule && (
+              {hasExistingSchedule && mode === "catalog" && (
                 <p className="text-xs text-muted-foreground">Mínimo: mañana (para reemplazar horario actual)</p>
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="validTo">Válido Hasta</Label>
+              <Label htmlFor="validTo">
+                Válido Hasta{mode === "special" && <span className="text-destructive"> *</span>}
+              </Label>
               <Input
                 id="validTo"
                 type="date"
                 value={formData.validTo}
                 onChange={(e) => setFormData(f => ({ ...f, validTo: e.target.value }))}
                 min={formData.validFrom}
+                required={mode === "special"}
                 disabled={assignScheduleMutation.isPending}
               />
               {validityError && <p role="alert" className="text-xs text-destructive">{validityError}</p>}
-              <p className="text-xs text-muted-foreground">Deje en 31/12/9999 para horario permanente</p>
+              {mode === "special" ? (
+                <p className="text-xs text-muted-foreground">
+                  Obligatoria. Después de esta fecha el empleado vuelve a su horario anterior.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">Deje en 31/12/9999 para horario permanente</p>
+              )}
             </div>
           </div>
 
           {/* Resumen de cambios */}
-          {hasExistingSchedule && (
+          {hasExistingSchedule && mode === "special" && (
+            <div className="alert-info rounded-md border p-3 text-sm" role="status">
+              El horario actual no se vence: el horario especial rige hasta la fecha indicada y luego el empleado
+              vuelve a su horario anterior.
+            </div>
+          )}
+          {hasExistingSchedule && mode === "catalog" && (
             <div className="p-3 bg-success/10 border border-success/30 rounded-lg">
               <h4 className="font-medium text-sm mb-2 text-success">Resumen de Cambios</h4>
               <ul className="text-sm text-success space-y-1">
@@ -531,7 +569,7 @@ export default function AssignScheduleForm({
           )}
 
           {/* Acciones */}
-          <div className="flex justify-end space-x-2 pt-4">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-4">
             <Button
               type="button"
               variant="outline"
@@ -553,5 +591,7 @@ export default function AssignScheduleForm({
         </form>
       </DialogContent>
     </Dialog>
+    <UnsavedChangesDialog open={guard.confirmOpen} onClose={guard.closeConfirm} onConfirmExit={guard.confirmExit} />
+    </>
   );
 }
