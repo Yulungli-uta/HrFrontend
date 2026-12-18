@@ -460,9 +460,11 @@ export default function MenuItemForm({ menuItem, onSuccess, onCancel, onDirtyCha
       .sort((a, b) => a.fullPath.localeCompare(b.fullPath));
   }, [parents, menuItem?.id]);
 
+  // Solo se valida con la lista ya cargada: con la lista vacía el padre se perdía y, al guardar, el menú pasaba a la raíz.
   useEffect(() => {
+    if (loadingParents || parentOptions.length === 0) return;
     setParentId((prev) => safeSelectValue(prev, parentOptions));
-  }, [parentOptions]);
+  }, [parentOptions, loadingParents]);
 
   const createMutation = useMutation({
     mutationFn: async () => {
@@ -497,7 +499,10 @@ export default function MenuItemForm({ menuItem, onSuccess, onCancel, onDirtyCha
         name: name.trim(),
         url: url.trim() || null,
         icon: icon.trim() || null,
-        order: menuItem.order ?? 0,
+        // Si cambió de padre, pasa al final de su nuevo grupo; si no, conserva su orden.
+        order: normalizeParentId(parentId) === normalizeParentId(menuItem.parentId ?? null)
+          ? menuItem.order ?? 0
+          : autoOrder,
         moduleName: moduleName.trim() || null,
         isVisible: Boolean(isVisible),
         parentId: normalizeParentId(parentId),
@@ -615,12 +620,14 @@ export default function MenuItemForm({ menuItem, onSuccess, onCancel, onDirtyCha
                 loading={loadingParents}
               />
               {/* Ruta del padre seleccionado como confirmación visual */}
+              {parentId === PARENT_NONE && !loadingParents && (
+                <p className="text-xs text-muted-foreground">Se mostrará como menú principal (raíz).</p>
+              )}
               {parentId !== PARENT_NONE && (() => {
                 const sel = parentOptions.find((o) => String(o.id) === parentId);
                 return sel ? (
-                  <p className="text-xs text-muted-foreground flex items-center gap-1">
-                    <span className="opacity-60">Ruta:</span>
-                    <span className="font-medium">{sel.fullPath}</span>
+                  <p className="text-xs text-muted-foreground">
+                    Se mostrará en: <span className="font-medium text-foreground">{sel.fullPath} › {name.trim() || "(este ítem)"}</span>
                   </p>
                 ) : null;
               })()}
