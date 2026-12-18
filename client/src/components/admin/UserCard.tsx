@@ -1,5 +1,5 @@
 // src/components/admin/UserCard.tsx
-import { Clock, Cloud, Edit, KeyRound, LockOpen, Power, Server, Trash2 } from "lucide-react";
+import { Clock, Cloud, Edit, KeyRound, LockOpen, Power, Server, ShieldCheck, Trash2 } from "lucide-react";
 
 import { ActionIconButton } from "@/components/ui/action-icon-button";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
@@ -17,6 +17,10 @@ export interface UserActionsProps {
   onUnlock: (user: User) => void;
   onResetPassword: (user: User) => void;
   onDelete: (user: User) => void;
+  /** Abre "Asignación de roles" con este usuario cargado. */
+  onViewRoles?: (user: User) => void;
+  /** Roles vigentes del usuario (para mostrarlos en la tarjeta). */
+  roleNames?: string[];
   togglePending?: boolean;
   /** Botones de 44 px para pantallas táctiles. */
   touch?: boolean;
@@ -31,6 +35,7 @@ export function UserActions({
   onUnlock,
   onResetPassword,
   onDelete,
+  onViewRoles,
   togglePending,
   touch,
   className,
@@ -39,6 +44,9 @@ export function UserActions({
   return (
     <div className={cn("flex flex-wrap items-center gap-1", className)}>
       <ActionIconButton icon={Edit} label="Editar usuario" tone="primary" touch={touch} onClick={() => onEdit(user)} />
+      {onViewRoles && (
+        <ActionIconButton icon={ShieldCheck} label="Ver y editar roles" tone="primary" touch={touch} onClick={() => onViewRoles(user)} />
+      )}
       <ActionIconButton
         icon={Power}
         label={user.isActive ? "Inactivar usuario" : "Activar usuario"}
@@ -67,6 +75,22 @@ export function UserActions({
         className={touch ? "ml-auto" : undefined}
         onClick={() => onDelete(user)}
       />
+    </div>
+  );
+}
+
+/** Roles del usuario como etiquetas; muestra hasta `max` y resume el resto ("+2"). */
+export function UserRoleBadges({ names, max = 3 }: { names?: string[]; max?: number }) {
+  if (!names) return null;
+  if (names.length === 0) return <span className="text-xs text-muted-foreground">Sin roles</span>;
+  const shown = names.slice(0, max);
+  const rest = names.length - shown.length;
+  return (
+    <div className="flex flex-wrap items-center gap-1" title={names.join(", ")}>
+      {shown.map((n) => (
+        <StatusBadge key={n} tone="primary">{n}</StatusBadge>
+      ))}
+      {rest > 0 && <StatusBadge tone="neutral">+{rest}</StatusBadge>}
     </div>
   );
 }
@@ -133,6 +157,9 @@ export function UserCard(props: UserCardProps) {
         </>
       }
       meta={[
+        ...(props.roleNames
+          ? [{ icon: ShieldCheck, value: <UserRoleBadges names={props.roleNames} max={4} /> }]
+          : []),
         {
           icon: Clock,
           value: never ? text : `Último acceso: ${text}`,

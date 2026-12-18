@@ -65,7 +65,10 @@ import { formatDateTime } from "@/lib/clock";
 import { ResponsiveDataView } from "@/components/ui/responsive-data-view";
 import { InfiniteListFooter } from "@/components/ui/InfiniteListFooter";
 import { useIsDesktop } from "@/hooks/useIsDesktop";
-import { UserActions, UserCard } from "@/components/admin/UserCard";
+import { UserActions, UserCard, UserRoleBadges } from "@/components/admin/UserCard";
+import { useLocation } from "wouter";
+import { useUserRoleNames } from "@/hooks/useUserRoleNames";
+import { userRolesFocusState } from "@/lib/userRolesFocus";
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -138,6 +141,8 @@ function normalizeUsersPagedResponse(res: any): UsersPagedData {
 // ─── Componente principal ─────────────────────────────────────────────────────
 
 export default function UsersPage() {
+  const [, setLocation] = useLocation();
+  const userRoles = useUserRoleNames();
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [deleteUserId, setDeleteUserId] = useState<string | null>(null);
@@ -330,6 +335,16 @@ export default function UsersPage() {
   // Acciones por usuario, compartidas por la tabla (escritorio) y la tarjeta (móvil)
   const userActionHandlers = {
     onEdit: handleEdit,
+    // Abre "Asignación de roles" con este usuario cargado (sin poner el correo en la URL).
+    onViewRoles: (u: User) =>
+      setLocation("/admin/user-roles", {
+        state: userRolesFocusState({
+          userId: String(u.id),
+          email: u.email,
+          returnTo: "/admin/users",
+          returnLabel: "Gestión de usuarios",
+        }),
+      }),
     onToggleActive: (u: User) =>
       toggleActiveMutation.mutate({ id: String(u.id), isActive: !u.isActive }),
     onUnlock: (u: User) => unlockMutation.mutate(String(u.id)),
@@ -518,7 +533,9 @@ export default function UsersPage() {
                   : "No hay usuarios registrados"}
               </p>
             }
-            renderCard={(user) => <UserCard user={user} {...userActionHandlers} />}
+            renderCard={(user) => (
+              <UserCard user={user} {...userActionHandlers} roleNames={userRoles.byUser.get(String(user.id).toLowerCase()) ?? (userRoles.isLoading ? undefined : [])} />
+            )}
             renderTable={(items) => (
           <Table>
             <TableHeader>
@@ -527,6 +544,7 @@ export default function UsersPage() {
                 <TableHead>Nombre</TableHead>
                 <TableHead>Tipo</TableHead>
                 <TableHead>Estado</TableHead>
+                <TableHead>Roles</TableHead>
                 <TableHead>Último Login</TableHead>
                 <TableHead className="text-right">Acciones</TableHead>
               </TableRow>
@@ -551,6 +569,13 @@ export default function UsersPage() {
                       >
                         {user.isActive ? "Activo" : "Inactivo"}
                       </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {userRoles.isLoading ? (
+                        <span className="text-xs text-muted-foreground">Cargando…</span>
+                      ) : (
+                        <UserRoleBadges names={userRoles.byUser.get(String(user.id).toLowerCase()) ?? []} />
+                      )}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
                       {user.lastLogin

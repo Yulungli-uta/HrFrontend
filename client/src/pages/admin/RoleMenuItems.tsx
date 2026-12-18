@@ -5,15 +5,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect, type SearchableOption } from "@/components/ui/SearchableSelect";
 
-import { Settings, Save, ChevronRight, ChevronDown, Search, X } from "lucide-react";
+import { Settings, Save, ChevronRight, ChevronDown, Search, X, CheckSquare, Square, ChevronsUpDown, ChevronsDownUp, RotateCcw } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
+import { Badge } from "@/components/ui/badge";
 import { RolesAPI, MenuItemsAPI, RoleMenuItemsAPI } from "@/lib/api";
 import type { ApiResponse, PagedResult } from "@/lib/api";
 import type {
@@ -163,19 +159,27 @@ function TriStateCheckbox({
  * ========================= */
 export default function RoleMenuItemsPage({
   initialRoleId,
+  fixedRoleId,
+  onDirtyChange,
 }: {
   initialRoleId?: string;
+  /** Rol fijo: la pantalla va dentro de la página del rol (sin cabecera ni selector). */
+  fixedRoleId?: string;
+  /** Avisa si hay cambios sin guardar (para la página del rol). */
+  onDirtyChange?: (dirty: boolean) => void;
 } = {}) {
-  const [selectedRoleId, setSelectedRoleId] = useState<string>(initialRoleId ?? "");
+  const embedded = fixedRoleId !== undefined;
+  const [selectedRoleIdState, setSelectedRoleId] = useState<string>(initialRoleId ?? "");
+  const selectedRoleId = fixedRoleId ?? selectedRoleIdState;
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const [dirty, setDirty] = useState<boolean>(false);
+  const [, setDirty] = useState<boolean>(false);
   const [searchTerm, setSearchTerm] = useState<string>("");
 
   const { toast } = useToast();
   const qc = useQueryClient();
 
-  const { data: rolesResp } = useQuery<ApiResponse<PagedResult<Role>>>({
+  const { data: rolesResp, isLoading: loadingRoles } = useQuery<ApiResponse<PagedResult<Role>>>({
     queryKey: ["roles"],
     queryFn: () => RolesAPI.list(1, 10000),
     refetchOnWindowFocus: false,
@@ -209,6 +213,15 @@ export default function RoleMenuItemsPage({
   const activeRoles = useMemo(
     () => roles.filter((r) => r.isActive && !r.isDeleted),
     [roles]
+  );
+
+  // Opciones del selector con búsqueda: filtra por nombre (y descripción) mientras se escribe.
+  const roleOptions = useMemo<SearchableOption[]>(
+    () =>
+      activeRoles
+        .map((r) => ({ value: r.id.toString(), label: r.name, detail: r.description || undefined }))
+        .sort((a, b) => a.label.localeCompare(b.label, "es")),
+    [activeRoles]
   );
 
   const tree = useMemo(() => buildTree(allMenus), [allMenus]);
@@ -297,7 +310,7 @@ export default function RoleMenuItemsPage({
     });
   };
 
-  const expandAll = () => setExpanded(new Set(tree.map((r) => r.id)));
+  const expandAll = () => setExpanded(new Set(collectAllIds(tree)));
   const collapseAll = () => setExpanded(new Set());
 
   const collectDescendants = (id: number): number[] => {
@@ -388,7 +401,8 @@ export default function RoleMenuItemsPage({
     const roleId = Number(selectedRoleId);
     const currentAssigned = roleMenuItems
       .filter((rm) => rm.roleId === roleId)
-      .map((rm) => rm.menuItemId);
+      .map((rm) => rm.menuItemId)
+      .filter((id) => allIds.has(id));
 
     const newAssigned = Array.from(selectedIds);
     const toAdd = newAssigned.filter((id) => !currentAssigned.includes(id));
@@ -436,6 +450,24 @@ export default function RoleMenuItemsPage({
     [roles, selectedRoleId]
   );
 
+  const pendingChanges = useMemo(() => {
+    if (!selectedRoleId) return { add: 0, remove: 0 };
+    const roleId = Number(selectedRoleId);
+    // Solo menús existentes: las asignaciones a menús ya eliminados no se muestran ni se tocan.
+    const current = new Set(
+      roleMenuItems.filter((rm) => rm.roleId === roleId).map((rm) => rm.menuItemId).filter((id) => allIds.has(id))
+    );
+    let add = 0;
+    let remove = 0;
+    selectedIds.forEach((id) => { if (!current.has(id)) add++; });
+    current.forEach((id) => { if (!selectedIds.has(id)) remove++; });
+    return { add, remove };
+  }, [selectedRoleId, roleMenuItems, selectedIds, allIds]);
+  const pendingCount = pendingChanges.add + pendingChanges.remove;
+  useEffect(() => {
+    onDirtyChange?.(pendingCount > 0);
+  }, [pendingCount, onDirtyChange]);
+
   const selectedRoleAssignmentsCount = useMemo(() => {
     if (!selectedRoleId) return 0;
     return roleMenuItems.filter((rm) => rm.roleId === Number(selectedRoleId)).length;
@@ -450,7 +482,7 @@ export default function RoleMenuItemsPage({
     return (
       <div key={node.id}>
         <div
-          className="flex items-center gap-2 py-1 select-none"
+          className="flex items-center gap-2 rounded py-1 pr-1 select-none hover:bg-muted/50"
           style={{ paddingLeft: `${level * 16}px` }}
           onClick={(e) => {
             e.stopPropagation();
@@ -489,7 +521,7 @@ export default function RoleMenuItemsPage({
 
           <Label
             htmlFor={`menu-${node.id}`}
-            className="cursor-pointer text-sm font-normal truncate"
+            className={`cursor-pointer truncate text-sm ${level === 0 ? "font-semibold" : "font-normal"}`}
             title={node.name}
             onClick={(e) => {
               e.preventDefault();
@@ -499,6 +531,15 @@ export default function RoleMenuItemsPage({
           >
             {node.name}
           </Label>
+          {hasChildren && (() => {
+            const desc = collectDescendants(node.id);
+            const sel = desc.filter((d) => selectedIds.has(d)).length;
+            return (
+              <Badge variant={sel > 0 ? "default" : "outline"} className="ml-auto shrink-0 text-xs tabular-nums">
+                {sel}/{desc.length}
+              </Badge>
+            );
+          })()}
         </div>
 
         {hasChildren && isOpen && <div>{node.children!.map((c) => renderNode(c, level + 1))}</div>}
@@ -522,172 +563,76 @@ export default function RoleMenuItemsPage({
     );
   }
 
+  const busy = assignMutation.isPending || removeMutation.isPending;
+
   return (
-    <div className="container mx-auto p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-bold text-foreground flex items-center gap-2 truncate">
-            <Settings className="h-8 w-8 shrink-0" />
-            <span className="truncate">Asignación de Menús a Roles</span>
-          </h1>
-          <p className="text-muted-foreground mt-2 truncate">
-            Configure qué items de menú son visibles para cada rol
-          </p>
-        </div>
-      </div>
+    <div className={embedded ? "space-y-4" : "container mx-auto space-y-4 p-3 sm:p-6"}>
+      {!embedded && (
+      <>
+      <PageHeader
+        icon={<Settings className="h-6 w-6 shrink-0" aria-hidden="true" />}
+        title="Asignación de menús a roles"
+        description="Marque las opciones del menú que verá cada rol y guarde los cambios."
+      />
 
-      <Card className="mb-6">
-        <CardHeader>
-          <CardTitle className="text-base md:text-lg">Configuración</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+      {/* Rol: selector y resumen en una sola franja */}
+      <Card>
+        <CardContent className="p-3 sm:p-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,24rem)_1fr] md:items-start md:gap-6">
             <div className="min-w-0">
-              <Label className="mb-2 block">Seleccionar Rol</Label>
-              <Select value={selectedRoleId} onValueChange={setSelectedRoleId}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Seleccione un rol" />
-                </SelectTrigger>
-                <SelectContent>
-                  {activeRoles.length === 0 ? (
-                    <SelectItem value="no-roles" disabled>
-                      No hay roles activos
-                    </SelectItem>
-                  ) : (
-                    activeRoles.map((r) => (
-                      <SelectItem key={r.id} value={r.id.toString()}>
-                        {r.name}
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-
-              {selectedRoleId && (
-                <div className="mt-2 space-y-1">
-                  <p className="text-xs text-muted-foreground line-clamp-2">
-                    <strong>Descripción:</strong> {selectedRole?.description || "Sin descripción"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    <strong>Asignaciones actuales:</strong> {selectedRoleAssignmentsCount}
-                  </p>
-                </div>
-              )}
+              <Label className="mb-2 block">Rol</Label>
+              <SearchableSelect
+                value={selectedRoleId || null}
+                onChange={(v) => setSelectedRoleId(v ?? "")}
+                options={roleOptions}
+                placeholder="Seleccione un rol"
+                searchPlaceholder="Escriba el nombre del rol…"
+                emptyText="Ningún rol coincide"
+                isLoading={loadingRoles}
+                ariaLabel="Seleccionar rol"
+              />
             </div>
 
-            <div className="xl:col-span-2 min-w-0">
-              <Label className="mb-2 block">Acciones</Label>
-              <div className="flex flex-wrap items-center gap-2 overflow-x-auto no-scrollbar">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleSelectAll}
-                  disabled={!selectedRoleId || allIds.size === 0}
-                  className="h-8 px-2 text-xs whitespace-nowrap"
-                >
-                  <span className="hidden md:inline">Seleccionar todo</span>
-                  <span className="md:hidden">Sel. todo</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleClear}
-                  disabled={!selectedRoleId || selectedIds.size === 0}
-                  className="h-8 px-2 text-xs whitespace-nowrap"
-                >
-                  <span className="hidden md:inline">Limpiar selección</span>
-                  <span className="md:hidden">Limpiar</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={expandAll}
-                  disabled={tree.length === 0}
-                  className="h-8 px-2 text-xs whitespace-nowrap"
-                >
-                  Expandir todo
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={collapseAll}
-                  disabled={tree.length === 0}
-                  className="h-8 px-2 text-xs whitespace-nowrap"
-                >
-                  Contraer todo
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleResetFromServer}
-                  disabled={!selectedRoleId}
-                  className="h-8 px-2 text-xs whitespace-nowrap"
-                >
-                  Reset desde servidor
-                </Button>
-
-                <div className="ms-auto">
-                  <Button
-                    onClick={handleSave}
-                    disabled={
-                      !selectedRoleId ||
-                      assignMutation.isPending ||
-                      removeMutation.isPending ||
-                      !dirty
-                    }
-                    className="bg-primary hover:bg-primary/90 h-8 px-3 text-xs whitespace-nowrap"
-                  >
-                    <Save className="mr-2 h-4 w-4" />
-                    <span className="hidden md:inline">Guardar Cambios</span>
-                    <span className="md:hidden">Guardar</span>
-                  </Button>
+            {selectedRoleId ? (
+              <div className="min-w-0 space-y-2 md:pt-7">
+                <p className="text-sm text-muted-foreground">{selectedRole?.description || "Sin descripción"}</p>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <Badge variant="outline">Guardadas: {selectedRoleAssignmentsCount}</Badge>
+                  <Badge variant="outline">Marcadas: {selectedIds.size}</Badge>
+                  {pendingCount > 0 && (
+                    <Badge className="bg-warning text-warning-foreground hover:bg-warning">
+                      Sin guardar: {pendingChanges.add > 0 ? `+${pendingChanges.add}` : ""}
+                      {pendingChanges.add > 0 && pendingChanges.remove > 0 ? " / " : ""}
+                      {pendingChanges.remove > 0 ? `−${pendingChanges.remove}` : ""}
+                    </Badge>
+                  )}
                 </div>
               </div>
-            </div>
+            ) : (
+              <p className="text-sm text-muted-foreground md:pt-7">
+                Elija un rol para ver y cambiar sus opciones de menú.
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="hidden xl:block" />
-        <Card className="xl:col-span-2">
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle className="truncate">Items de Menú Disponibles</CardTitle>
-              <div className="flex items-center gap-2 shrink-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={expandAll}
-                  disabled={tree.length === 0}
-                  className="h-8 px-2 text-xs whitespace-nowrap"
-                >
-                  Expandir todo
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={collapseAll}
-                  disabled={tree.length === 0}
-                  className="h-8 px-2 text-xs whitespace-nowrap"
-                >
-                  Contraer todo
-                </Button>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="relative mb-3">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/70" />
+      </>
+      )}
+
+      {/* Menús: ancho completo */}
+      <Card>
+        <CardHeader className="space-y-3 p-3 sm:p-4">
+          <CardTitle className="text-base md:text-lg">Opciones del menú</CardTitle>
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" aria-hidden="true" />
               <Input
-                placeholder="Buscar item de menú..."
+                placeholder="Buscar opción de menú…"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="pl-9 pr-9"
+                aria-label="Buscar opción de menú"
               />
               {searchTerm && (
                 <button
@@ -701,38 +646,66 @@ export default function RoleMenuItemsPage({
                 </button>
               )}
             </div>
-
-            {!selectedRoleId ? (
-              <p className="text-center text-muted-foreground py-8">
-                Seleccione un rol para configurar sus menús
-              </p>
-            ) : !tree.length ? (
-              <p className="text-center text-muted-foreground py-8">
-                No hay items de menú disponibles
-              </p>
-            ) : !filteredTree.length ? (
-              <p className="text-center text-muted-foreground py-8">
-                No se encontraron items que coincidan con “{searchTerm}”
-              </p>
-            ) : (
-              <div className="scrollbar-subtle space-y-1 max-h-[min(37.5rem,60dvh)] overflow-y-auto pr-1">
-                {filteredTree.map((n) => renderNode(n))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="mt-6">
-        <CardContent className="pt-6">
-          <div className="bg-primary/10 border border-primary/30 rounded-lg p-4">
-            <p className="text-sm text-primary">
-              <strong>Nota:</strong> Los items seleccionados serán visibles para los
-              usuarios con el rol elegido cuando presione “Guardar Cambios”.
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={handleSelectAll} disabled={!selectedRoleId || allIds.size === 0}>
+                <CheckSquare className="mr-1.5 h-4 w-4" aria-hidden="true" /> Marcar todo
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={handleClear} disabled={!selectedRoleId || selectedIds.size === 0}>
+                <Square className="mr-1.5 h-4 w-4" aria-hidden="true" /> Desmarcar todo
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={expandAll} disabled={tree.length === 0}>
+                <ChevronsUpDown className="mr-1.5 h-4 w-4" aria-hidden="true" /> Expandir
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={collapseAll} disabled={tree.length === 0}>
+                <ChevronsDownUp className="mr-1.5 h-4 w-4" aria-hidden="true" /> Contraer
+              </Button>
+            </div>
           </div>
+        </CardHeader>
+        <CardContent className="p-3 pt-0 sm:p-4 sm:pt-0">
+          {!selectedRoleId ? (
+            <p className="py-8 text-center text-muted-foreground">Seleccione un rol para configurar sus menús</p>
+          ) : !tree.length ? (
+            <p className="py-8 text-center text-muted-foreground">No hay items de menú disponibles</p>
+          ) : !filteredTree.length ? (
+            <p className="py-8 text-center text-muted-foreground">No se encontraron opciones que coincidan con “{searchTerm}”</p>
+          ) : (
+            // Lista vertical: un grupo debajo de otro, separados por una línea.
+            <div className="divide-y divide-border rounded-md border border-border">
+              {filteredTree.map((n) => (
+                <div key={`grp-${n.id}`} className="px-2 py-1">
+                  {renderNode(n)}
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
+
+      {/* Barra de guardado: fija abajo para no tener que volver arriba */}
+      <div
+        className={
+          embedded
+            ? "sticky bottom-0 z-10 rounded-md border border-border bg-background/95 px-3 py-3 backdrop-blur"
+            : "sticky bottom-0 z-10 -mx-3 border-t border-border bg-background/95 px-3 py-3 backdrop-blur sm:-mx-6 sm:px-6"
+        }
+      >
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-muted-foreground">
+            {pendingCount > 0
+              ? `${pendingCount} cambio(s) sin guardar. Se aplican a los usuarios del rol al guardar.`
+              : "Los cambios se aplican a los usuarios del rol al guardar."}
+          </p>
+          <div className="flex flex-wrap items-center gap-2 max-sm:[&>button]:flex-1">
+            <Button type="button" variant="outline" onClick={handleResetFromServer} disabled={!selectedRoleId || pendingCount === 0 || busy}>
+              <RotateCcw className="mr-2 h-4 w-4" aria-hidden="true" /> Descartar cambios
+            </Button>
+            <Button type="button" onClick={handleSave} disabled={!selectedRoleId || busy || pendingCount === 0}>
+              <Save className="mr-2 h-4 w-4" aria-hidden="true" /> Guardar cambios
+            </Button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

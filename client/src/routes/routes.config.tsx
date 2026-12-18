@@ -69,8 +69,8 @@ const UserRolesPage = lazy(() => import("@/pages/admin/UserRoles"));
 const UserAccessScopesPage = lazy(() => import("@/pages/admin/UserAccessScopes"));
 const EmployeeLaborRegimesPage = lazy(() => import("@/pages/admin/EmployeeLaborRegimes"));
 const MenuItemsPage = lazy(() => import("@/pages/admin/MenuItems"));
-const RoleMenuItemsPage = lazy(() => import("@/pages/admin/RoleMenuItems"));
 const RoleEditorPage = lazy(() => import("@/pages/admin/RoleEditor"));
+const RoleDetailPage = lazy(() => import("@/pages/admin/RoleDetail"));
 const AccessProfilesPage = lazy(() => import("@/pages/admin/AccessProfiles"));
 const AppParamsPage = lazy(() => import("@/pages/admin/AppParams"));
 const ChangePasswordPage = lazy(() => import("@/pages/profile/ChangePassword"));
@@ -872,6 +872,13 @@ export const routes: RouteConfig[] = [
     requiredPath: "/admin/roles"
   },
   {
+    // Página de un rol: menús, permisos de acción y usuarios (reemplaza al Editor de Rol).
+    // Mismos roles que exige RepositoryUta para leer y cambiar esas asignaciones.
+    path: "/admin/roles/:id",
+    component: RoleDetailPage,
+    requiredRoles: ["Administrador", "R_DITIC"]
+  },
+  {
     path: "/admin/user-roles",
     component: UserRolesPage,
     requiredPath: "/admin/user-roles"
@@ -899,17 +906,13 @@ export const routes: RouteConfig[] = [
     requiredPath: "/admin/menu-items"
   },
   {
+    // Rutas anteriores: redirigen a Roles (o a la página del rol si traen ?roleId=).
     path: "/admin/role-menu-items",
-    component: RoleMenuItemsPage,
-    requiredPath: "/admin/role-menu-items"
+    component: RoleEditorPage,
   },
   {
-    // Unifica menús + permisos de acción en pestañas. No reemplaza
-    // /admin/role-menu-items (se mantiene funcionando igual, sin tocar) — es
-    // una vía adicional que reutiliza esa misma página dentro de una pestaña.
     path: "/admin/role-editor",
     component: RoleEditorPage,
-    requiredRoles: ["Administrador", "R_DITIC"]
   },
   {
     path: "/admin/access-profiles",

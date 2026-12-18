@@ -270,10 +270,10 @@ export default function RolesPage() {
                     <ActionIconButton icon={Edit} label="Editar rol" tone="primary" touch onClick={() => handleEdit(role)} />
                     <ActionIconButton
                       icon={KeyRound}
-                      label="Configurar menús y permisos"
+                      label="Abrir rol: menús, permisos y usuarios"
                       tone="primary"
                       touch
-                      onClick={() => setLocation(`/admin/role-editor?roleId=${role.id}`)}
+                      onClick={() => setLocation(`/admin/roles/${role.id}`)}
                     />
                     <ActionIconButton
                       icon={Trash2}
@@ -309,7 +309,15 @@ export default function RolesPage() {
               ) : (
                 roles.map((role) => (
                   <TableRow key={String(role.id)}>
-                    <TableCell className="font-medium">{role.name}</TableCell>
+                    <TableCell className="font-medium">
+                      <button
+                        type="button"
+                        className="text-left text-primary underline-offset-4 hover:underline"
+                        onClick={() => setLocation(`/admin/roles/${role.id}`)}
+                      >
+                        {role.name}
+                      </button>
+                    </TableCell>
                     <TableCell>{role.description || "-"}</TableCell>
                     <TableCell>
                       <Badge variant="outline">
@@ -336,9 +344,9 @@ export default function RolesPage() {
                         />
                         <ActionIconButton
                           icon={KeyRound}
-                          label="Configurar menús y permisos"
+                          label="Abrir rol: menús, permisos y usuarios"
                           tone="primary"
-                          onClick={() => setLocation(`/admin/role-editor?roleId=${role.id}`)}
+                          onClick={() => setLocation(`/admin/roles/${role.id}`)}
                         />
                         <ActionIconButton
                           icon={Trash2}

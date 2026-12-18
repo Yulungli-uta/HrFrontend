@@ -56,7 +56,12 @@ import {
   XCircle,
   Edit3,
   History,
+  ArrowLeft,
 } from "lucide-react";
+import { Link } from "wouter";
+import { SearchableSelect, type SearchableOption } from "@/components/ui/SearchableSelect";
+import { useAllAuthUsers } from "@/hooks/useAllAuthUsers";
+import { clearUserRolesFocus, readUserRolesFocus, type UserRolesFocus } from "@/lib/userRolesFocus";
 import { AuthUsersAPI, RolesAPI, UserRolesAPI } from "@/lib/api";
 import type { ApiResponse, PagedResult } from "@/lib/api";
 import type { User, Role, UserRole } from "@/features/auth";
@@ -94,6 +99,8 @@ interface FilterState {
   userType: string;
   hasRoles: "all" | "with-roles" | "without-roles";
   searchTerm: string;
+  /** Id del rol para ver solo quién lo tiene ("" = todos). */
+  roleId: string;
 }
 
 function normalizePagedItems<T>(resp: any): T[] {
@@ -127,6 +134,9 @@ function normalizePagedItems<T>(resp: any): T[] {
 ========================= */
 
 export default function UserRolesPage() {
+  // Usuario enviado desde la página de un rol o desde Gestión de usuarios (se lee una sola vez).
+  const [focus] = useState<UserRolesFocus | null>(() => readUserRolesFocus());
+  useEffect(() => clearUserRolesFocus(), []);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
@@ -145,7 +155,7 @@ export default function UserRolesPage() {
 
   const [historyUser, setHistoryUser] = useState<{ id: string; email: string } | null>(null);
 
-  const [expandedUsers, setExpandedUsers] = useState<Set<string>>(new Set());
+  const [expandedUsers, setExpandedUsers] = useState<Set<string>>(() => new Set(focus ? [focus.userId] : []));
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const [showFilters, setShowFilters] = useState(false);
   const [activeTab, setActiveTab] = useState("all");
@@ -153,13 +163,14 @@ export default function UserRolesPage() {
     status: "all",
     userType: "all",
     hasRoles: "all",
-    searchTerm: "",
+    searchTerm: focus?.email ?? "",
+    roleId: "",
   });
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
   // Búsqueda con debounce: evita una request por cada tecla presionada.
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState(focus?.email ?? "");
   useEffect(() => {
     const handle = setTimeout(() => {
       setDebouncedSearch(filters.searchTerm.trim());
@@ -306,8 +317,37 @@ export default function UserRolesPage() {
     [userRolesResponse]
   );
 
-  const usersMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
+  // Filtro por rol: la lista normal trae solo los 200 usuarios más recientes, así que con un rol
+  // elegido se cargan todos y se dejan los que lo tienen (la búsqueda de texto se aplica aquí).
+  const roleFilterActive = filters.roleId !== "";
+  const allUsers = useAllAuthUsers(roleFilterActive);
+  const baseUsers: User[] = useMemo(() => {
+    if (!roleFilterActive) return users;
+    const roleId = Number(filters.roleId);
+    const holders = new Set(
+      userRoles.filter((ur) => ur.roleId === roleId && !ur.isDeleted).map((ur) => String(ur.userId).toLowerCase())
+    );
+    const term = debouncedSearch.toLowerCase();
+    return (allUsers.data ?? []).filter(
+      (u) =>
+        holders.has(String(u.id).toLowerCase()) &&
+        (!term || `${u.email} ${u.displayName ?? ""}`.toLowerCase().includes(term))
+    );
+  }, [roleFilterActive, filters.roleId, users, userRoles, allUsers.data, debouncedSearch]);
+
+  const usersMap = useMemo(
+    () => new Map([...users, ...(allUsers.data ?? [])].map((u) => [u.id, u])),
+    [users, allUsers.data]
+  );
   const rolesMap = useMemo(() => new Map(roles.map((r) => [r.id, r])), [roles]);
+  const roleFilterOptions = useMemo<SearchableOption[]>(
+    () =>
+      roles
+        .filter((r) => !r.isDeleted)
+        .map((r) => ({ value: String(r.id), label: r.name, detail: r.description || undefined }))
+        .sort((a, b) => a.label.localeCompare(b.label, "es")),
+    [roles]
+  );
 
   const userRolesGrouped = useMemo(() => {
     const grouped = new Map<string, UserRole[]>();
@@ -335,7 +375,7 @@ export default function UserRolesPage() {
   // o no) y los que sí soporta pero mantenemos client-side para que respondan
   // sin esperar el debounce (estado, tipo de usuario).
   const filteredUsers = useMemo(() => {
-    return users.filter((user) => {
+    return baseUsers.filter((user) => {
       const matchesStatus =
         filters.status === "all" ||
         (filters.status === "active" && user.isActive) ||
@@ -354,7 +394,7 @@ export default function UserRolesPage() {
 
       return matchesStatus && matchesUserType && matchesRoleFilter;
     });
-  }, [users, filters, userRolesGrouped]);
+  }, [baseUsers, filters, userRolesGrouped]);
 
   const handleAssignRole = useCallback((userId: string) => {
     setSelectedUserId(userId);
@@ -448,6 +488,21 @@ export default function UserRolesPage() {
 
   return (
     <div className="container mx-auto p-4 lg:p-6 space-y-6">
+      {focus && (
+        <div className="alert-info flex flex-col gap-2 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            Mostrando los roles de <strong className="break-all">{focus.email}</strong>
+            {focus.returnLabel ? ` (desde ${focus.returnLabel})` : ""}.
+          </p>
+          {focus.returnTo && (
+            <Button asChild variant="outline" size="sm">
+              <Link href={focus.returnTo}>
+                <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden="true" /> Volver
+              </Link>
+            </Button>
+          )}
+        </div>
+      )}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="flex-1">
           <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
@@ -541,6 +596,20 @@ export default function UserRolesPage() {
               />
             </div>
 
+            <div className="w-full min-w-0 lg:max-w-xs">
+              <SearchableSelect
+                value={filters.roleId || null}
+                onChange={(v) => setFilters((p) => ({ ...p, roleId: v ?? "" }))}
+                options={roleFilterOptions}
+                placeholder="Todos los roles"
+                searchPlaceholder="Escriba el nombre del rol…"
+                emptyText="Ningún rol coincide"
+                clearLabel="Todos los roles"
+                isLoading={isLoadingRoles}
+                ariaLabel="Filtrar por rol"
+              />
+            </div>
+
             <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
               <div className="flex items-center gap-2">
                 <Label htmlFor="view-mode" className="text-sm text-muted-foreground">
@@ -582,6 +651,23 @@ export default function UserRolesPage() {
               </Button>
             </div>
           </div>
+
+          {roleFilterActive && (
+            <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+              {allUsers.isLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Cargando usuarios con el rol…
+                </>
+              ) : allUsers.isError ? (
+                <span className="text-destructive">No se pudo cargar la lista completa de usuarios.</span>
+              ) : (
+                <>
+                  {filteredUsers.length} usuario(s) con el rol{" "}
+                  <strong className="text-foreground">{rolesMap.get(Number(filters.roleId))?.name}</strong>
+                </>
+              )}
+            </p>
+          )}
 
           {showFilters && (
             <div className="mt-6 p-4 bg-background rounded-lg border animate-in fade-in">
@@ -647,6 +733,7 @@ export default function UserRolesPage() {
                       userType: "all",
                       hasRoles: "all",
                       searchTerm: "",
+                      roleId: "",
                     })
                   }
                 >
@@ -740,6 +827,7 @@ export default function UserRolesPage() {
                     userType: "all",
                     hasRoles: "all",
                     searchTerm: "",
+                    roleId: "",
                   })
                 }
               >
